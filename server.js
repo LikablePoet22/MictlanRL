@@ -1,0 +1,148 @@
+// Servidor HTTP de Mictlán: la API que juega Byte + la página de espectador.
+const express = require('express');
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const { createRun, applyAction, toState, replay, ACTIONS } = require('./src/engine');
+const store = require('./src/store');
+const solana = require('./src/solana');
+
+solana.init();
+const app = express();
+app.set('trust proxy', true);
+app.use(express.json({ limit: '20kb' }));
+
+const PORT = process.env.PORT || 3000;
+const ARENA = 'https://app.bytearena.fun';
+const baseUrl = (req) => process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`;
+
+// CORS abierto para la API (la página de espectador y Byte la leen)
+app.use('/api', (req, res, next) => {
+  res.set('Access-Control-Allow-Origin', '*');
+  res.set('Access-Control-Allow-Headers', 'content-type, authorization');
+  res.set('Cache-Control', 'no-store');
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
+
+function fairness(run, req) {
+  const over = run.status !== 'playing';
+  return {
+    fairness: {
+      howItWorks: 'The random seed is hashed and written to Solana when the run starts; the seed itself is revealed on-chain when it ends. Anyone can replay the run and check nothing was rigged.',
+      seedHash: run.seedHash,
+      commitTx: solana.explorer(run.commitTx),
+      revealTx: solana.explorer(run.revealTx),
+      serverSeed: over ? run.seed : null,
+      verifyUrl: over ? `${baseUrl(req)}/api/runs/${run.id}/verify` : null,
+      onchain: solana.enabled(),
+    },
+  };
+}
+const send = (res, run, req, extra = {}) => res.json(toState(run, { ...extra, ...fairness(run, req) }));
+
+// ───────────── empezar partida (una sola llamada) ─────────────
+app.post('/api/runs', (req, res) => {
+  const id = 'r_' + crypto.randomBytes(6).toString('hex');
+  const seed = crypto.randomBytes(32).toString('hex');
+  const callsign = String((req.body && (req.body.callsign || req.body.agentName)) || 'byte').slice(0, 40);
+  const run = createRun({ id, callsign, seed, graveyard: store.graveyard });
+  run.createdAt = Date.now();
+  store.runs[id] = run;
+  store.save();
+  solana.commit(id, run.seedHash).then((sig) => { if (sig) { run.commitTx = sig; store.save(); } });
+  send(res, run, req);
+});
+
+// ───────────── leer estado (sin efectos secundarios) ─────────────
+app.get('/api/runs/:id', (req, res) => {
+  const run = store.runs[req.params.id];
+  if (!run) return res.status(404).json({ error: `run ${req.params.id} not found` });
+  send(res, run, req);
+});
+
+// ───────────── hacer una acción ─────────────
+app.post('/api/runs/:id/action', (req, res) => {
+  const run = store.runs[req.params.id];
+  if (!run) return res.status(404).json({ error: `run ${req.params.id} not found` });
+  const body = req.body || {};
+  const action = String(body.action || '');
+  // protección contra movimientos repetidos: si mandan "turn", tiene que ser el turno actual
+  if (body.turn !== undefined && body.turn !== null && body.turn !== '' && Number(body.turn) !== run.turn) {
+    return send(res, run, req, { error: `stale turn: you sent turn ${body.turn} but the current turn is ${run.turn}. Your previous move may already have happened; read the state and decide again.` });
+  }
+  const args = {};
+  for (const k of ['direction', 'target', 'slot']) if (body[k] !== undefined && body[k] !== '') args[k] = String(body[k]);
+  const wasPlaying = run.status === 'playing';
+  const r = applyAction(run, action, args);
+  if (r.error) return send(res, run, req, { error: r.error });
+  run.updatedAt = Date.now();
+  if (wasPlaying && run.status !== 'playing') onRunEnd(run);
+  store.save();
+  send(res, run, req);
+});
+
+function onRunEnd(run) {
+  if (run.status === 'dead' && run.items.length) {
+    const g = { runId: run.id, callsign: run.callsign, floor: run.floor, item: run.items[run.items.length - 1], turn: run.turn, at: Date.now() };
+    store.graveyard.push(g);
+    if (store.graveyard.length > 500) store.graveyard.shift();
+    solana.fallen(g).then((sig) => { if (sig) { g.tx = solana.explorer(sig); store.save(); } });
+  }
+  solana.reveal(run.id, run.status, run.result.score, run.seed).then((sig) => { if (sig) { run.revealTx = sig; store.save(); } });
+}
+
+// ───────────── verificación del azar ─────────────
+app.get('/api/runs/:id/verify', (req, res) => {
+  const run = store.runs[req.params.id];
+  if (!run) return res.status(404).json({ error: 'run not found' });
+  if (run.status === 'playing') return res.json({ error: 'the seed is only revealed when the run ends' });
+  const crypto2 = require('crypto');
+  const hashOk = crypto2.createHash('sha256').update(run.seed).digest('hex') === run.seedHash;
+  const rp = replay(run);
+  res.json({
+    runId: run.id,
+    seedMatchesCommittedHash: hashOk,
+    replayMatches: rp.ok && rp.score === run.result.score && rp.status === run.status,
+    recorded: { status: run.status, score: run.result.score, turns: run.turn },
+    replayed: rp,
+    commitTx: solana.explorer(run.commitTx),
+    revealTx: solana.explorer(run.revealTx),
+  });
+});
+
+app.get('/api/graveyard', (req, res) => res.json({ fallen: store.graveyard.slice(-50).reverse(), wallet: solana.walletUrl() }));
+
+app.get('/api/recent', (req, res) => {
+  const list = Object.values(store.runs).sort((a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt)).slice(0, 12)
+    .map((r) => ({ runId: r.id, callsign: r.callsign, status: r.status, floor: r.floor, turn: r.turn, score: r.result ? r.result.score : null }));
+  res.json({ runs: list });
+});
+
+// ───────────── páginas ─────────────
+const watchHtml = () => fs.readFileSync(path.join(__dirname, 'public', 'watch.html'), 'utf8');
+function framable(res) {
+  // Byte mete la página de espectador en un iframe: hay que permitirlo
+  res.set('Content-Security-Policy', `frame-ancestors 'self' ${ARENA}`);
+  res.type('text/html; charset=utf-8');
+}
+app.get('/watch/:id', (req, res) => { framable(res); res.send(watchHtml().replace('__MODE__', 'watch')); });
+app.get('/play/:id', (req, res) => { framable(res); res.send(watchHtml().replace('__MODE__', 'play')); });
+app.get('/', (req, res) => { res.type('html'); res.send(fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8')); });
+
+// El documento para subir a Byte, con tu URL ya puesta
+app.get('/game.md', (req, res) => {
+  res.type('text/plain; charset=utf-8');
+  res.send(fs.readFileSync(path.join(__dirname, 'GAME.md'), 'utf8').replaceAll('{{BASE_URL}}', baseUrl(req)));
+});
+app.get('/health', (req, res) => res.json({ ok: true, runs: Object.keys(store.runs).length, onchain: solana.enabled(), actions: ACTIONS }));
+
+app.listen(PORT, async () => {
+  console.log(`Mictlán corriendo en http://localhost:${PORT}`);
+  if (solana.enabled() && store.graveyard.length === 0) {
+    try {
+      const g = await solana.readGraveyardFromChain();
+      if (g.length) { store.graveyard.push(...g); store.save(); console.log(`[solana] cementerio recuperado de la cadena: ${g.length} agentes`); }
+    } catch (e) { console.error('[solana] no se pudo leer el cementerio:', e.message); }
+  }
+});

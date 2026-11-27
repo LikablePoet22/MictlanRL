@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mictlán</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@600;800&family=Space+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0b0710; --panel: #150f1d; --panel2: #1d1528; --line: #2e2340;
+    --marigold: #ffa31a; --magenta: #e0338a; --jade: #1fc9a0; --blood: #e5383b; --bone: #efe6d8; --muted: #8f80a6; --soul: #5aa9ff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--bone); font-family: 'Space Grotesk', system-ui, sans-serif; overflow: hidden; }
+  body::before { /* papel picado */
+    content: ''; position: fixed; top: 0; left: 0; right: 0; height: 14px; z-index: 5;
+    background: conic-gradient(from 135deg at 50% 0, var(--magenta) 0 90deg, transparent 0) 0 0/28px 14px,
+                conic-gradient(from 135deg at 50% 0, var(--marigold) 0 90deg, transparent 0) 14px 0/28px 14px;
+    opacity: .9;
+  }
+  .app { display: grid; height: 100vh; padding: 22px 16px 14px; gap: 12px;
+    grid-template-columns: minmax(220px, 23%) 1fr minmax(240px, 26%); grid-template-rows: auto 1fr auto; }
+  header { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px; }
+  .logo { font-family: 'Grenze Gotisch', serif; font-weight: 800; font-size: 34px; letter-spacing: 1px; color: var(--marigold); text-shadow: 0 0 18px rgba(255,163,26,.35); line-height: 1; }
+  .floorname { font-size: 14px; color: var(--muted); }
+  .floorname b { color: var(--bone); font-size: 17px; }
+  .chips { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip { background: var(--panel); border: 1px solid var(--line); padding: 6px 12px; border-radius: 999px; font-size: 13px; color: var(--muted); }
+  .chip b { color: var(--bone); }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; min-height: 0; overflow: hidden; }
+  .panel h3 { margin: 0 0 10px; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+
+  /* minimapa */
+  .map { display: grid; gap: 5px; justify-content: center; align-content: center; height: calc(100% - 28px); }
+  .cell { width: 100%; aspect-ratio: 1.35; border-radius: 6px; display: grid; place-items: center; font-size: 15px; }
+  .room { background: #2a2038; border: 1px solid #3b2d50; }
+  .room.unexplored { background: #1a1424; border: 1px dashed #4a3b60; color: #4a3b60; }
+  .room.visited { background: #3a2c4e; }
+  .room.cleared { opacity: .75; }
+  .room.here { background: var(--bone); color: #000; box-shadow: 0 0 0 2px var(--marigold), 0 0 16px rgba(255,163,26,.6); opacity: 1; }
+  .room.boss { border-color: var(--blood); }
+  .legend { font-size: 11px; color: var(--muted); margin-top: 6px; text-align: center; }
+
+  /* escenario */
+  .stage { display: flex; flex-direction: column; gap: 12px; }
+  .roomtitle { display: flex; align-items: baseline; gap: 10px; }
+  .roomtitle .t { font-family: 'Grenze Gotisch', serif; font-size: 28px; font-weight: 600; }
+  .roomtitle .s { color: var(--muted); font-size: 13px; }
+  .arena { flex: 1; display: flex; align-items: center; justify-content: center; gap: 18px; flex-wrap: wrap; min-height: 0; position: relative; }
+  .enemy { width: 190px; background: var(--panel2); border: 1px solid var(--line); border-radius: 14px; padding: 14px; text-align: center; transition: transform .15s; }
+  .enemy.boss { width: 260px; border-color: var(--blood); box-shadow: 0 0 30px rgba(229,56,59,.18); }
+  .enemy .em { font-size: 56px; line-height: 1.1; }
+  .enemy.boss .em { font-size: 84px; }
+  .enemy .nm { font-weight: 700; margin: 6px 0 2px; }
+  .enemy .slot { font-size: 11px; color: var(--muted); }
+  .bar { height: 9px; background: #2b2136; border-radius: 9px; overflow: hidden; margin: 8px 0 4px; }
+  .bar > i { display: block; height: 100%; background: linear-gradient(90deg, var(--blood), var(--magenta)); transition: width .3s; }
+  .hpnum { font-size: 12px; color: var(--muted); }
+  .intent { margin-top: 10px; display: inline-block; padding: 5px 10px; border-radius: 8px; font-size: 13px; font-weight: 700; }
+  .intent.strike { background: #3a2230; color: #ff9aa2; }
+  .intent.heavy_strike { background: var(--blood); color: #fff; animation: pulse 1s infinite; }
+  .intent.guard { background: #1f3346; color: var(--soul); }
+  .intent.summon { background: #3b2a12; color: var(--marigold); }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(229,56,59,.25); } }
+  .hit { animation: hit .35s; }
+  @keyframes hit { 20% { transform: translateX(-6px); filter: brightness(2) saturate(0); } 60% { transform: translateX(5px); } }
+
+  .card { background: var(--panel2); border: 1px solid var(--line); border-radius: 14px; padding: 16px; max-width: 420px; text-align: center; }
+  .card .em { font-size: 64px; }
+  .card .nm { font-size: 20px; font-weight: 700; margin: 4px 0; }
+  .card .ds { color: var(--muted); font-size: 14px; }
+  .card.item { border-color: var(--marigold); box-shadow: 0 0 40px rgba(255,163,26,.18); }
+  .card.pact { border-color: var(--blood); box-shadow: 0 0 40px rgba(229,56,59,.25); }
+  .card.fallen { border-color: var(--soul); }
+  .card a { color: var(--soul); font-size: 12px; }
+  .shop { display: flex; gap: 12px; }
+  .shop .card { width: 160px; padding: 12px; }
+  .shop .card.sold { opacity: .35; }
+  .price { margin-top: 6px; color: var(--jade); font-weight: 700; }
+  .empty { color: var(--muted); font-size: 15px; text-align: center; }
+
+  /* jugador */
+  .player { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+  .hearts { display: flex; gap: 4px; flex-wrap: wrap; max-width: 330px; }
+  .heart { width: 26px; height: 24px; }
+  .stats { display: flex; gap: 8px; flex-wrap: wrap; }
+  .items { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; max-width: 48%; justify-content: flex-end; }
+  .it { width: 38px; height: 38px; border-radius: 9px; background: var(--panel2); border: 1px solid var(--line); display: grid; place-items: center; font-size: 20px; position: relative; }
+  .it.new { border-color: var(--marigold); box-shadow: 0 0 14px rgba(255,163,26,.5); }
+  .flash { animation: flash .5s; }
+  @keyframes flash { 30% { background: rgba(229,56,59,.35); } }
+
+  /* bitácora */
+  .side { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+  .log { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 7px; }
+  .ev { font-size: 13px; line-height: 1.35; color: #cbbfdc; border-left: 2px solid var(--line); padding-left: 8px; }
+  .ev:first-child { color: var(--bone); border-color: var(--marigold); }
+  .fair { font-size: 12px; color: var(--muted); }
+  .fair code { color: var(--jade); word-break: break-all; }
+  .fair a { color: var(--soul); }
+
+  /* fin */
+  .overlay { position: fixed; inset: 0; display: none; place-items: center; background: rgba(5,3,8,.82); z-index: 20; text-align: center; }
+  .overlay.on { display: grid; }
+  .overlay .big { font-family: 'Grenze Gotisch', serif; font-size: 96px; line-height: 1; }
+  .overlay .won { color: var(--marigold); text-shadow: 0 0 40px rgba(255,163,26,.6); }
+  .overlay .dead { color: var(--blood); text-shadow: 0 0 40px rgba(229,56,59,.6); }
+  .overlay p { color: var(--muted); font-size: 18px; }
+  .overlay .score { color: var(--bone); font-size: 28px; font-weight: 700; }
+
+  /* controles (solo modo jugar) */
+  .controls { grid-column: 1 / -1; display: none; gap: 8px; flex-wrap: wrap; }
+  .play .controls { display: flex; }
+  .play .app { grid-template-rows: auto 1fr auto auto; }
+  .controls button { background: var(--panel2); color: var(--bone); border: 1px solid var(--line); padding: 10px 14px; border-radius: 10px; font: inherit; font-weight: 600; cursor: pointer; }
+  .controls button:hover { border-color: var(--marigold); }
+  .controls .err { color: var(--blood); align-self: center; }
+  .waiting { display: grid; place-items: center; height: 100vh; color: var(--muted); }
+  @media (max-width: 800px) {
+    html, body { overflow: auto; }
+    .app { grid-template-columns: 1fr; grid-template-rows: none; height: auto; }
+    .items { margin-left: 0; max-width: 100%; justify-content: flex-start; }
+  }
+</style>
+</head>
+<body>
+<div id="root" class="waiting">Cargando el inframundo…</div>
+<div class="overlay" id="over"></div>
+<script>
+const MODE = '__MODE__';
+if (MODE === 'play') document.body.classList.add('play');
+const runId = location.pathname.split('/').filter(Boolean).pop();
+const API = `/api/runs/${runId}`;
+const ICON = { start: '🏠', combat: '⚔️', treasure: '👑', shop: '💰', event: '❔', boss: '💀', unexplored: '' };
+const TITLE = { start: 'Entrada', combat: 'Cuarto de pelea', treasure: 'Sala del tesoro', shop: 'La tienda', event: 'Cuarto extraño', boss: 'Cuarto del jefe' };
+const INTENT = {
+  strike: (e) => `⚔️ Golpe · ${e.nextHitHearts} ❤`,
+  heavy_strike: (e) => `💥 GOLPE FUERTE · ${e.nextHitHearts} ❤`,
+  guard: () => '🛡️ Se cubre',
+  summon: () => '✨ Invoca',
+};
+let prev = null, lastItems = 0, errMsg = '';
+
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function heartSvg(fill, color) {
+  const id = 'h' + Math.random().toString(36).slice(2);
+  const w = fill === 'full' ? 100 : fill === 'half' ? 50 : 0;
+  return `<svg class="heart" viewBox="0 0 26 24"><defs><clipPath id="${id}"><rect width="${26 * w / 100}" height="24"/></clipPath></defs>
+    <path d="M13 22 3 12a5.5 5.5 0 0 1 10-7.5A5.5 5.5 0 0 1 23 12Z" fill="#2b2136" stroke="#4a3b60" stroke-width="1.2"/>
+    <path d="M13 22 3 12a5.5 5.5 0 0 1 10-7.5A5.5 5.5 0 0 1 23 12Z" fill="${color}" clip-path="url(#${id})"/></svg>`;
+}
+function heartsHtml(p) {
+  let h = '';
+  for (let i = 0; i < p.maxHp; i += 2) h += heartSvg(p.hp >= i + 2 ? 'full' : p.hp === i + 1 ? 'half' : 'empty', '#e5383b');
+  const sh = Math.round(parseFloat(p.shieldHearts) * 2);
+  for (let i = 0; i < sh; i += 2) h += heartSvg(sh >= i + 2 ? 'full' : 'half', '#5aa9ff');
+  return h;
+}
+
+function mapHtml(m) {
+  const rooms = m.rooms;
+  if (!rooms.length) return '';
+  const xs = rooms.map((r) => r.x), ys = rooms.map((r) => r.y);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const cols = maxX - minX + 1;
+  const byPos = Object.fromEntries(rooms.map((r) => [`${r.x},${r.y}`, r]));
+  let cells = '';
+  for (let y = minY; y <= maxY; y++) for (let x = minX; x <= maxX; x++) {
+    const r = byPos[`${x},${y}`];
+    if (!r) { cells += '<div class="cell"></div>'; continue; }
+    const cls = ['cell', 'room', r.type, r.visited ? 'visited' : '', r.cleared ? 'cleared' : '', r.here ? 'here' : ''].join(' ');
+    cells += `<div class="${cls}" title="${r.id}">${r.here ? '🧍' : (r.type === 'unexplored' ? '?' : ICON[r.type])}</div>`;
+  }
+  const size = Math.min(54, Math.floor(240 / Math.max(cols, 3)));
+  return `<div class="map" style="grid-template-columns: repeat(${cols}, ${size}px)">${cells}</div>`;
+}
+
+function stageHtml(s) {
+  if (s.combat) {
+    return s.combat.enemies.map((e) => `
+      <div class="enemy ${e.boss ? 'boss' : ''}" data-slot="${e.slot}">
+        <div class="em">${esc(e.emoji || EMOJI[e.name] || '👹')}</div>
+        <div class="nm">${esc(e.name)}</div><div class="slot">slot ${e.slot}${e.burning ? ' · 🔥 ardiendo' : ''}</div>
+        <div class="bar"><i style="width:${100 * e.hp / e.maxHp}%"></i></div><div class="hpnum">${e.hp} / ${e.maxHp}</div>
+        <div class="intent ${e.nextIntent}">${(INTENT[e.nextIntent] || (() => e.nextIntent))(e)}</div>
+      </div>`).join('');
+  }
+  const c = s.room.contents;
+  let out = '';
+  const itemCard = (it, cls = 'item', extra = '') => `<div class="card ${cls}"><div class="em">${it.emoji}</div><div class="nm">${esc(it.name)}</div><div class="ds">${esc(it.effect)}</div>${extra}</div>`;
+  if (c.pedestal) out += itemCard(c.pedestal);
+  if (c.pact) out += itemCard(c.pact.item, 'pact', `<div class="price" style="color:var(--blood)">Pacto: cuesta ${c.pact.costMaxHearts} ❤ máximo</div>`);
+  if (c.shop) out += `<div class="shop">${c.shop.map((x) => `<div class="card ${x.sold ? 'sold' : ''}"><div class="em" style="font-size:40px">${typeof x.what === 'object' && x.what ? x.what.emoji : x.slot === '1' ? '🕯️' : '🫔'}</div><div class="nm" style="font-size:14px">${esc(typeof x.what === 'object' && x.what ? x.what.name : x.what)}</div><div class="price">${x.sold ? 'VENDIDO' : x.price + ' jade'}</div></div>`).join('')}</div>`;
+  if (c.cursedChest) out += `<div class="card"><div class="em">🧰</div><div class="nm">Cofre maldito</div><div class="ds">Tesoro… o trampa.</div></div>`;
+  if (c.ofrenda) out += `<div class="card"><div class="em">🕯️🌼</div><div class="nm">Ofrenda de los vivos</div><div class="ds">Alguien allá arriba se acordó de ti.</div></div>`;
+  if (c.fallenAgent) out += itemCard(c.fallenAgent.left, 'fallen', `<div class="ds" style="margin-top:8px">⚰️ Aquí murió <b>${esc(c.fallenAgent.callsign)}</b> (turno ${c.fallenAgent.diedOnTurn})</div>${c.fallenAgent.onchainRecord ? `<a href="${c.fallenAgent.onchainRecord}" target="_blank">registro en Solana ↗</a>` : ''}`);
+  if (c.trapdoor) out += `<div class="card"><div class="em">🕳️</div><div class="nm">Trampilla</div><div class="ds">${esc(c.trapdoor)}</div></div>`;
+  return out || `<div class="empty">${s.room.type === 'start' ? 'El inicio del piso. Silencio y niebla.' : 'Cuarto vacío.'}</div>`;
+}
+const EMOJI = {
+  'Perro Sombra': '🐕‍🦺', 'Ánima Errante': '👻', 'Calavera Maldita': '💀', 'Ahuízotl': '🐊',
+  'Viento de Obsidiana': '🌪️', 'Guerrero Caído': '⚔️', 'Murciélago de Obsidiana': '🦇', 'Itzpapálotl': '🦋',
+  'Jaguar Devorador': '🐆', 'Serpiente de Aguas Negras': '🐍', 'Tzitzimitl': '☠️', 'Mictlantecuhtli': '💀👑',
+};
+
+function controlsHtml(s) {
+  if (s.status !== 'playing') return `<button onclick="location.href='/'">Nueva partida</button>`;
+  const L = { north: '⬆️ norte', south: '⬇️ sur', east: '➡️ este', west: '⬅️ oeste' };
+  let b = '';
+  for (const a of s.availableActions) {
+    if (a.direction) a.direction.forEach((d) => b += `<button onclick="act('move',{direction:'${d}'})">${L[d]}</button>`);
+    else if (a.target) a.target.forEach((t) => { const e = s.combat.enemies.find((x) => x.slot === t); b += `<button onclick="act('attack',{target:'${t}'})">🗡️ atacar ${esc(e ? e.name : t)}</button>`; });
+    else if (a.slot) a.slot.forEach((t) => b += `<button onclick="act('buy',{slot:'${t}'})">💰 comprar ${t}</button>`);
+    else b += `<button onclick="act('${a.action}')">${{ defend: '🛡️ defender', use_offering: '🕯️ usar ofrenda', flee: '🏃 huir', take_item: '✋ tomar', open_chest: '🧰 abrir cofre', accept_pact: '🩸 aceptar pacto', descend: '🕳️ bajar' }[a.action] || a.action}</button>`;
+  }
+  return b + (errMsg ? `<span class="err">${esc(errMsg)}</span>` : '');
+}
+
+function render(s) {
+  const root = document.getElementById('root');
+  root.className = '';
+  const newItem = s.items.length > lastItems;
+  lastItems = s.items.length;
+  root.innerHTML = `<div class="app">
+    <header>
+      <div class="logo">Mictlán</div>
+      <div class="floorname">Piso ${s.floor}/${s.floorsTotal} · <b>${esc(s.floorName)}</b></div>
+      <div class="chips">
+        <div class="chip">agente <b>${esc(s.callsign)}</b></div>
+        <div class="chip">turno <b>${s.turn}</b></div>
+        <div class="chip">bajas <b>${s.stats.kills}</b></div>
+        <div class="chip">puntos <b>${s.score}</b></div>
+      </div>
+    </header>
+    <div class="panel"><h3>Mapa del piso ${s.floor}</h3>${mapHtml(s.map)}
+      <div class="legend">${s.map.roomsVisited}/${s.map.roomsOnFloor} cuartos · ${s.map.bossRoomKnown ? '💀 jefe localizado' : 'jefe sin localizar'}</div></div>
+    <div class="panel stage">
+      <div class="roomtitle"><span class="t">${s.combat ? (s.combat.enemies.some((e) => e.boss) ? '¡JEFE!' : '¡Pelea!') : TITLE[s.room.type]}</span>
+        <span class="s">${s.combat ? `daño entrante si no defiende: ${s.combat.incomingHeartsIfYouDontDefend} ❤` : ''}</span></div>
+      <div class="arena">${stageHtml(s)}</div>
+    </div>
+    <div class="side">
+      <div class="panel log"><h3>Lo que pasa</h3>${s.lastEvents.slice().reverse().map((e) => `<div class="ev">${esc(e.replace(/^\[t\d+\]\s*/, ''))}</div>`).join('')}</div>
+      <div class="panel fair"><h3>Azar verificable · Solana</h3>
+        hash de la semilla: <code>${s.fairness.seedHash.slice(0, 24)}…</code><br>
+        ${s.fairness.commitTx ? `<a href="${s.fairness.commitTx}" target="_blank">compromiso en la cadena ↗</a>` : s.fairness.onchain ? 'escribiendo en Solana…' : 'Solana desactivado en este servidor'}
+        ${s.fairness.revealTx ? ` · <a href="${s.fairness.revealTx}" target="_blank">semilla revelada ↗</a>` : ''}
+      </div>
+    </div>
+    <div class="panel player" id="ppanel">
+      <div class="hearts">${heartsHtml(s.player)}</div>
+      <div class="stats">
+        <div class="chip">🗡️ daño <b>${s.player.damage}</b></div>
+        <div class="chip">✖ golpes <b>${s.player.hitsPerAttack}</b></div>
+        <div class="chip">🎯 crítico <b>${s.player.critChancePercent}%</b></div>
+        <div class="chip">🕯️ ofrendas <b>${s.player.offerings}</b></div>
+        <div class="chip" style="color:var(--jade)">◆ jade <b>${s.player.jade}</b></div>
+        ${s.player.extraLife ? '<div class="chip">💚 vida extra</div>' : ''}
+      </div>
+      <div class="items">${s.items.map((it, i) => `<div class="it ${newItem && i === s.items.length - 1 ? 'new' : ''}" title="${esc(it.name)}: ${esc(it.effect)}">${it.emoji}</div>`).join('')}</div>
+    </div>
+    <div class="controls">${controlsHtml(s)}</div>
+  </div>`;
+
+  // animaciones de daño
+  if (prev) {
+    if (s.player.hp < prev.player.hp || parseFloat(s.player.shieldHearts) < parseFloat(prev.player.shieldHearts)) document.getElementById('ppanel').classList.add('flash');
+    if (s.combat && prev.combat) for (const e of s.combat.enemies) {
+      const pe = prev.combat.enemies.find((x) => x.slot === e.slot && x.name === e.name);
+      if (pe && e.hp < pe.hp) { const el = document.querySelector(`.enemy[data-slot="${e.slot}"]`); if (el) el.classList.add('hit'); }
+    }
+  }
+  const over = document.getElementById('over');
+  if (s.status !== 'playing') {
+    over.className = 'overlay on';
+    over.innerHTML = `<div><div class="big ${s.status}">${s.status === 'won' ? '¡LIBRE!' : 'MUERTO'}</div>
+      <p>${esc(s.result.cause)} · piso ${s.result.floorReached}</p><div class="score">${s.result.score} puntos</div>
+      ${MODE === 'play' ? '<p><button onclick="location.href=\'/\'" style="font:inherit;padding:10px 18px;border-radius:10px;background:var(--marigold);border:0;cursor:pointer;font-weight:700">Jugar otra vez</button></p>' : ''}</div>`;
+  } else over.className = 'overlay';
+  prev = s;
+}
+
+async function load() {
+  try {
+    const r = await fetch(API, { cache: 'no-store' });
+    if (r.ok) { const s = await r.json(); if (!document.querySelector('.app') || !prev || s.turn !== prev.turn || s.status !== prev.status || JSON.stringify(s.fairness) !== JSON.stringify(prev.fairness)) render(s); }
+  } catch (e) { console.error(e); /* reintenta en el siguiente ciclo */ }
+}
+async function act(action, args = {}) {
+  const r = await fetch(`${API}/action`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action, turn: prev ? prev.turn : undefined, ...args }) });
+  const s = await r.json();
+  errMsg = s.error || '';
+  render(s);
+}
+load();
+setInterval(load, 1000); // sin pausar aunque la pestaña no esté enfocada (requisito de Byte)
+</script>
+</body>
+</html>

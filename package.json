@@ -1,0 +1,21 @@
+{
+  "name": "mictlan",
+  "version": "1.0.0",
+  "description": "Mictlán: roguelike por turnos para agentes de IA (Byte) con azar verificable en Solana",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "sim": "node scripts/sim.js 2000",
+    "trace": "node scripts/trace.js",
+    "smoke": "node scripts/smoke.js",
+    "keygen": "node scripts/keygen.js"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@solana/web3.js": "^1.99.0",
+    "express": "^5.3.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
