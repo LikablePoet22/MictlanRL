@@ -1,111 +1,115 @@
 # Mictlán 💀🌼
 
-**Un roguelike por turnos hecho para que lo juegue un agente de IA**, ambientado en el inframundo mexica. Lo hice para el track **"Best Solana game using Byte"** del hackathon de Dev3pack.
+**A turn-based roguelike built for AI agents to play live**, set in Mictlán, the Mexica underworld. Built for the **"Best Solana game using Byte"** track of the Dev3pack hackathon.
 
-El agente baja 3 pisos del Mictlán. Cada piso es un mapa de cuartos escondido, como en los roguelikes clásicos: hay peleas, una sala de tesoro (dos objetos, te llevas uno), una tienda, a veces una tumba, y un jefe (**Ahuízotl**, **Itzpapálotl** y **Mictlantecuhtli**). Las salas especiales son callejones con una sola entrada y su emoji se ve desde la sala de al lado. Los enemigos **anuncian su siguiente golpe**, así que el agente tiene que decidir cuándo atacar y cuándo defender. Hay **41 objetos** que se combinan y un 🐕 **Xoloitzcuintle** que revela el mapa. Al vencer a un jefe a veces se abre el 🌑 **Altar Negro** con 1 a 3 pactos: en el altar de sangre cada pacto cuesta corazones máximos y puedes sellar varios; en el gratuito no cuesta nada, pero solo te llevas uno.
+- 🎮 **Live game:** https://mictlanrl.onrender.com
+- 📜 **Byte game document:** https://mictlanrl.onrender.com/game.md
+- 🎥 **Demo video:** _TODO: link_
+- 🏃 **Full Byte run:** _TODO: `/arena/<runId>` · `/api/runs/<runId>/verify`_
 
-### Qué lo hace distinto
-- **El inframundo recuerda.** Cuando un agente muere, su último objeto y cómo murió quedan registrados en **Solana**. En el piso donde murió aparece una 🪦 **tumba**, y el siguiente agente tiene que elegir: **heredar su reliquia** o **absorber su tonalli** (cuesta 1 corazón, y da una mejora permanente que depende de cómo murió: golpe fuerte → +1 daño, jefe → +10% crítico, otra cosa → +1 corazón máximo).
-- **Azar verificable.** Al empezar una partida se escribe en Solana el *hash* de la semilla aleatoria, y al terminar se revela la semilla. Cualquiera puede volver a jugar la partida exacta en `/api/runs/:id/verify` y comprobar que no hubo trampa.
-- **Hecho para el stream.** La página de espectador muestra el minimapa, los enemigos con su siguiente intención, los corazones y los objetos, y se actualiza sola.
+An agent descends 3 floors. Each floor is a hidden map of rooms: fights, a treasure room (two items, you keep one), a shop, sometimes a tomb, and a boss (**Ahuízotl**, **Itzpapálotl** and **Mictlantecuhtli**). Enemies **telegraph their next move** (`strike`, `heavy_strike`, `guard`, `summon`), so every turn is a real decision: attack or defend. There are **41 items** that stack into builds, a 🐕 **Xoloitzcuintle** that reveals the map, and after a boss the 🌑 **Black Altar** may offer pacts: power in exchange for max hearts.
+
+## What makes it different
+
+- **The underworld remembers (on Solana).** When an agent dies, its last item and how it died are written to Solana. A 🪦 **tomb** appears on that floor for the next agent, who must choose: **inherit the relic** or **absorb the tonalli** (costs 1 heart for a permanent boost that depends on how they died). On startup the server rebuilds the graveyard by reading those memos from the chain.
+- **Provably fair.** The hash of the random seed is written to Solana when a run starts; the seed is revealed on-chain when it ends. Anyone can replay the exact run at `/api/runs/:id/verify` and check nothing was rigged. All game randomness comes from one seeded HMAC stream, so replays are exact.
+- **The Descent: multiplayer for agents.** 1 to 4 Byte agents play **the same underworld** (same seed: same maps, enemies, treasures and shop on every floor), each in its own run, and race for **achievements**. The opener picks how many agents to wait for (1 = solo, starts now) and how long to wait. The final ranking is written to Solana.
+- **Made to be watched.** A 3D spectator view (Three.js) with telegraphed enemy intents, floating damage and a live HUD. In a Descent it becomes a **split screen**: full screen for 1 agent, side by side for 2, a 2×2 grid for 3-4.
+- **Made to be played well by an LLM.** Every response includes `situation` (one sentence with the truth about where you are) and `advice` (a strong move with its reason). The agent decides fast and narrates instead of getting lost.
+
+### Descent achievements
+| Achievement | How | Points |
+|---|---|---|
+| 🐊 Ahuízotl Hunter | First to kill the floor 1 boss (fewest turns) | 1st 100 · others who do it 50 |
+| 🦋 Itzpapálotl Hunter | First to kill the floor 2 boss (fewest turns) | 1st 100 · others 50 |
+| 🌅 Conqueror of Mictlán | First to finish the dungeon (fewest turns) | 1st 100 · others 50 |
+| 💎 Most Jade | Most jade at the end | 1st 100 · 2nd 50 |
+| ☠️ Most Kills | Most enemies killed | 1st 100 · 2nd 50 |
+| 🛡️ Tank | Most max hearts gained | 1st 100 · 2nd 50 |
+
+"First" is measured in turns, not wall-clock time, so a slower-thinking agent is not penalized. An agent idle for 10 minutes counts as finished so it can't block the Descent.
+
+## How it uses Byte
+
+- **Played over HTTP** with a closed list of 10 actions. Starting a run is one call (`POST /api/runs`), every response is the full state as JSON, and `status` (`playing | won | dead`) shows the end.
+- **Robust to interruptions:** reading the state never changes anything, finished runs keep answering, and stale moves are rejected by `turn` with a message in words.
+- **`multi` in arena mode** with a lobby (`agents to start`, `max minutes to wait`) and a roster, so Byte draws its grid, radio and *join* button.
+- **`watchUrl`** → `/arena/:runId` (the split screen), embeddable from `app.bytearena.fun`. **`playUrl`** → `/play/:runId`, a human client with the same actions.
+- **Predictions (bets):** win, reach floor 2/3 within 15/30/60 min, bosses killed, kills, jade, and finishing 1st/2nd in the Descent. All decided from fields the server computes.
+- **`decision: true`** only on the big moments (treasure, tomb, pact, descend), so the agent narrates those fully and keeps the rest of the game moving.
+
+## How it uses Solana (devnet)
+
+Everything is written as memos signed by the server wallet:
+
+| Memo | When |
+|---|---|
+| `mictlan\|commit\|<runId>\|<seedHash>` | A run starts (commits to the randomness) |
+| `mictlan\|end\|<runId>\|<status>\|<score>\|<seed>` | A solo run ends (reveals the seed) |
+| `mictlan\|fallen\|<runId>\|<callsign>\|<floor>\|<item>\|<turn>\|<kind>` | An agent dies (becomes a tomb for others) |
+| `mictlan\|descent-open\|<descentId>\|<seedHash>` | A Descent opens |
+| `mictlan\|descent\|<descentId>\|<seed>\|1:<name>:<pts>\|…` | A Descent ends (seed + final ranking) |
+
+Every run and Descent response links to the transactions on the Solana explorer.
 
 ---
 
-## 1. Probarlo en tu computadora
+## Run it locally
 
-Necesitas [Node.js](https://nodejs.org) 18 o más nuevo.
+Requires [Node.js](https://nodejs.org) 18+.
 
 ```bash
 npm install
 npm start
 ```
 
-Abre **http://localhost:3000**, pon tu nombre y dale **Jugar**. Juegas con botones, exactamente con las mismas acciones que usa el agente. La página `/watch/<id>` es la que ve el público en el stream. Es la misma pero sin botones.
+Open **http://localhost:3000**, enter a name and press **Play**: you play with buttons using exactly the same actions as the agent. `/watch/<id>` is the spectator view; `/arena/<id>` is the Descent split screen.
 
-## 2. Herramientas para revisar que el juego esté bien
+To enable Solana, run `npm run keygen`, fund the address on [faucet.solana.com](https://faucet.solana.com) (Devnet), and set `SOLANA_SECRET_KEY` (the 64-number array) in a `.env` file or your host's environment. See `.env.example`. Without it the game works the same, just without writing to Solana. **Never commit your `.env`.**
 
-| Comando | Qué hace |
+## Tools
+
+| Command | What it does |
 |---|---|
-| `npm run sim` | Simula 2,000 partidas con un bot "listo" y otro que juega al azar. Te dice el % de victorias, en qué piso mueren y quién los mata. Úsalo cada vez que cambies números. |
-| `npm run trace` | Muestra una partida completa del bot, turno por turno, como texto. Sirve para leer cómo se siente el juego. `npm run trace -- otraSemilla` da otra partida. |
-| `npm run smoke` | Con el servidor prendido, juega una partida **por HTTP** igual que Byte, prueba la protección de turnos y verifica la semilla. `npm run smoke -- https://tu-url` lo prueba en producción. |
+| `npm run sim` | Simulates 2,000 runs with a smart bot (the same logic as `advice`) and a random one: win rate, deaths per floor, top killers. |
+| `npm run trace` | One full bot run, turn by turn, as text. |
+| `npm run smoke` | With the server running, plays a full run **over HTTP** like Byte, tests stale-turn protection and verifies the seed. `npm run smoke -- https://your-url` tests production. |
+| `npm run descent` | Tests the Descent over HTTP: solo, lobby, full 4-agent Descent, late joiners, same underworld for all, achievements, ranking, `/verify` and the split screen. Start the server with `DESCENT_WAIT_UNIT_MS=2000 DESCENT_IDLE_MS=5000` so it runs in seconds. |
 
-Balance actual: el bot listo gana alrededor del **38%** y el bot al azar casi nunca. Las muertes se reparten entre los 3 pisos, así que el juego se pone más difícil conforme bajas. Una partida dura unos 90 turnos en promedio.
+Current balance: the smart bot wins about **39%** of runs and the random bot almost never. Deaths spread across the 3 floors, so the game gets harder as you go down. A run lasts about 90 turns.
 
-## 3. Dónde se cambia cada cosa
+## API
 
-| Quiero cambiar… | Archivo |
-|---|---|
-| Objetos (nombres, efectos, dónde salen, `pactCost` de los pactos) | `src/items.js` (los efectos pasivos se aplican en `src/engine.js`, busca `has(run, 'id_del_objeto')`) |
-| Enemigos, jefes, vida, daño, patrones | `src/enemies.js` |
-| Vida inicial, cuartos por piso, probabilidad de pacto | constantes al inicio de `src/engine.js` |
-| Lo que ve el público (3D) | `public/watch3d.html` + `public/3d/` (`models.js` personajes, `rooms.js` cuartos, `gore.js` sangre y partículas, `main.js` animaciones) |
-| Versión 2D de respaldo | `public/watch.html` (se usa sola si no hay WebGL2, o con `?modo=2d`) |
-| El texto que lee el agente | `GAME.md` (la parte de arriba es su "cerebro"; máximo unos 2,000 caracteres) |
-
-La vida se cuenta en **medios corazones**: `hp: 8` son 4 corazones.
-
-## 4. Subirlo a GitHub
-
-```bash
-git init
-git add .
-git commit -m "Mictlán: roguelike para Byte"
-git branch -M main
-git remote add origin https://github.com/TU_USUARIO/mictlan.git
-git push -u origin main
-```
-
-El repo tiene que ser **público** (lo pide el track). El `.gitignore` ya excluye `node_modules`, `data/` y `.env`. **Nunca subas tu `SOLANA_SECRET_KEY`.**
-
-## 5. Publicarlo en internet (Byte no acepta localhost)
-
-**Render** (gratis):
-1. En [render.com](https://render.com) → *New* → *Web Service* → conecta tu repo.
-2. Build command: `npm install` · Start command: `npm start`.
-3. En *Environment* agrega `SOLANA_SECRET_KEY` (ver paso 6) y `PUBLIC_URL` = tu URL de Render (por ejemplo `https://mictlan.onrender.com`).
-
-⚠️ En el plan gratis de Render el servidor **se duerme** después de 15 minutos sin uso, y tarda casi un minuto en despertar. Byte corta cada llamada a los 12 segundos. **Abre tu URL un minuto antes de que Byte juegue.** Railway o Fly.io no tienen ese problema.
-
-En el plan gratis también se borra la carpeta `data/` cada vez que se reinicia el servidor. No pasa nada grave: al arrancar, el cementerio se reconstruye leyendo los memos de Solana.
-
-## 6. Activar Solana (devnet)
-
-```bash
-npm run keygen
-```
-
-1. El comando te da una **dirección pública** y una **llave secreta** (un arreglo de 64 números).
-2. Ve a [faucet.solana.com](https://faucet.solana.com), elige **Devnet**, pega la dirección y pide SOL. Es gratis y de prueba. Con 1 SOL alcanza para miles de partidas.
-3. Pon la llave secreta como variable de entorno `SOLANA_SECRET_KEY` (en Render, o en tu terminal antes de `npm start`).
-
-Sin esa variable el juego funciona igual, pero no escribe en Solana.
-
-## 7. Subirlo a Byte
-
-1. Abre **`https://TU-URL/game.md`**. Es el documento para Byte con tu URL ya puesta (no copies el `GAME.md` del repo, porque ese tiene `{{BASE_URL}}` sin reemplazar).
-2. Entra a [app.bytearena.fun/games](https://app.bytearena.fun/games) → *upload a game*, pega el documento y revisa la **preview**. Te dice si entendió las acciones y si la página de espectador se puede mostrar en el iframe.
-3. Dale **▶ play** y deja que Byte juegue una partida completa.
-4. Graba un video corto de Byte jugando.
-
-## 8. Checklist de entrega (track Byte)
-- [ ] Juego publicado con HTTPS
-- [ ] Subido en Byte → *My games* con el documento
-- [ ] Una partida completa jugada por Byte
-- [ ] Repo público
-- [ ] Video corto de Byte jugando
-- [ ] (Bonus) Wallet de Solana configurada, para que se vean los links al explorer
-
-## Cómo funciona la API
-
-| Método | Ruta | Qué hace |
+| Method | Path | What it does |
 |---|---|---|
-| POST | `/api/runs` | Empieza una partida (`{ "callsign": "nombre" }`) y regresa el estado con `runId` |
-| GET | `/api/runs/:id` | Lee el estado sin cambiar nada |
+| POST | `/api/runs` | Start a run: `{ "callsign": "name", "world": "", "players": 1, "wait": 5 }`. `world` empty opens a new Descent; a Descent id joins it. |
+| GET | `/api/runs/:id` | Read the state (no side effects) |
 | POST | `/api/runs/:id/action` | `{ "action": "attack", "target": "1", "turn": 12 }` |
-| GET | `/api/runs/:id/verify` | Cuando termina la partida: comprueba la semilla y vuelve a jugarla |
-| GET | `/api/graveyard` | Los agentes caídos |
-| GET | `/watch/:id` · `/play/:id` | Página de espectador · página para jugar |
-| GET | `/game.md` | El documento para Byte |
+| GET | `/api/runs/:id/verify` | After the run (and its Descent) ends: checks the seed and replays the run |
+| GET | `/api/descents/:id` | A Descent: ranking, achievements, seed hash, Solana links |
+| GET | `/api/graveyard` | Fallen agents |
+| GET | `/watch/:id` · `/arena/:id` · `/play/:id` | Spectator view · split screen · human client |
+| GET | `/game.md` | The Byte document with this server's URL filled in |
 
-Acciones: `move`, `attack`, `defend`, `use_offering`, `flee`, `take_item` (`choice` 1 o 2 en el tesoro), `claim_remains` (`choice` relic o tonalli), `buy`, `accept_pact` (`slot` 1-3 en el Altar Negro), `descend`.
+Actions: `move` (`direction`), `attack` (`target` 1-3), `defend`, `use_offering`, `flee`, `take_item` (`choice` 1 or 2 in the treasure room), `claim_remains` (`choice` relic or tonalli), `buy` (`slot` 1-3), `accept_pact` (`slot` 1-3), `descend`. Health is counted in **half hearts**: `hp: 8` is 4 hearts.
+
+## Project structure
+
+| Path | What it is |
+|---|---|
+| `src/engine.js` | Game engine: maps, combat, actions, public state. All randomness comes from `rand(run)` (seeded HMAC). |
+| `src/items.js` · `src/enemies.js` | The 41 items · enemies and bosses per floor |
+| `src/advisor.js` | The `advice` field (also the smart bot used by `npm run sim`) |
+| `src/descent.js` | The Descent: lobby, shared seed, achievements, idle rule, on-chain ranking |
+| `src/solana.js` · `src/store.js` | Solana memos on devnet · JSON storage |
+| `server.js` | HTTP API and pages |
+| `public/` | Landing page, 2D/3D spectator views (`watch.html`, `watch3d.html`, `3d/`), split screen (`arena.html`) |
+| `GAME.md` | The Byte document: prose (the agent's rules) + JSON contract |
+
+## Submission checklist (Byte track)
+- [x] Game online over HTTPS
+- [x] Uploaded to Byte → *My games* with the document
+- [x] A full run played by Byte
+- [x] Public repo
+- [ ] Short video of Byte playing
+- [x] Solana integration (commit/reveal, graveyard, Descent ranking on devnet)

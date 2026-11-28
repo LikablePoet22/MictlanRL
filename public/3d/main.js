@@ -74,11 +74,11 @@ const chest = (holder, h = 1.0) => holder.position.clone().add(V(0, h, 0));
 const enemies = new Map(); // slot -> { holder, rig, name, boss, hp, maxHp, bar, fill, intent, intentKey }
 function enemySpot(slot, boss) { return (boss && slot === '1' ? BOSS_SLOT : SLOT[slot] || SLOT[1]).clone(); }
 function intentLabel(e, skip) {
-  if (skip) return ['💨 sin turno', '#8fd6e0', null];
+  if (skip) return ['💨 no turn', '#8fd6e0', null];
   if (e.nextIntent === 'strike') return [`⚔️ ${e.nextHitHearts}❤`, '#ff9aa2', 'rgba(58,34,48,.85)'];
   if (e.nextIntent === 'heavy_strike') return [`💥 ${e.nextHitHearts}❤`, '#ffffff', 'rgba(229,56,59,.92)'];
-  if (e.nextIntent === 'guard') return ['🛡️ se cubre', '#5aa9ff', 'rgba(31,51,70,.85)'];
-  if (e.nextIntent === 'summon') return ['✨ invoca', '#ffa31a', 'rgba(59,42,18,.85)'];
+  if (e.nextIntent === 'guard') return ['🛡️ guards', '#5aa9ff', 'rgba(31,51,70,.85)'];
+  if (e.nextIntent === 'summon') return ['✨ summons', '#ffa31a', 'rgba(59,42,18,.85)'];
   return [e.nextIntent, '#fff', null];
 }
 function spawnEnemy(e, animate) {
@@ -210,7 +210,7 @@ function impact(en, e) {
   const dir = en.holder.position.clone().sub(P.holder.position).setY(0).normalize();
   const n = Math.round((6 + e.dmg * 1.6) * (e.crit ? 1.6 : 1) * (e.guarded ? 0.5 : 1));
   gore.bloodBurst(pos, Math.min(40, n), dir, 3 + (e.crit ? 1.5 : 0));
-  gore.floatText(pos.clone().add(V(0, 0.8, 0)), e.crit ? `¡CRÍTICO! ${e.dmg}` : e.guarded ? `🛡️ ${e.dmg}` : `${e.dmg}`, { color: e.crit ? '#ffe14a' : e.guarded ? '#8fd6ff' : '#ffffff', scale: e.crit ? 0.8 : 0.55 });
+  gore.floatText(pos.clone().add(V(0, 0.8, 0)), e.crit ? `CRIT! ${e.dmg}` : e.guarded ? `🛡️ ${e.dmg}` : `${e.dmg}`, { color: e.crit ? '#ffe14a' : e.guarded ? '#8fd6ff' : '#ffffff', scale: e.crit ? 0.8 : 0.55 });
   en.hp = Math.max(0, en.hp - e.dmg); setBar(en);
   flash(en.rig.root, 0xff2a2a, 0.3);
   const base = en.holder.position.clone();
@@ -247,12 +247,12 @@ async function enemyAttack(e, next) {
   let consumedHurt = false;
   const hitPos = chest(P.holder, 1.0);
   if (e.dodged) {
-    gore.floatText(hitPos.clone().add(V(0, 1, 0)), '¡ESQUIVA!', { color: '#d4b8ff' });
+    gore.floatText(hitPos.clone().add(V(0, 1, 0)), 'DODGE!', { color: '#d4b8ff' });
     const b = P.holder.position.clone();
     tween(0.3, (p) => { P.holder.position.z = b.z + Math.sin(p * Math.PI) * 0.8; });
   } else if (e.blocked) {
     gore.sparks(P.holder.position.clone().add(V(0.5, 0.9, 0.3)), 0xbfe4ff, 16, 3.5);
-    gore.floatText(hitPos.clone().add(V(0, 1, 0)), '¡BLOQUEO!', { color: '#8fd6ff' });
+    gore.floatText(hitPos.clone().add(V(0, 1, 0)), 'BLOCK!', { color: '#8fd6ff' });
     tween(0.2, (p) => { shield.rotation.z = Math.sin(p * Math.PI * 3) * 0.3; });
     CAM.shake = Math.max(CAM.shake, e.heavy ? 0.2 : 0.06);
   } else if (next && next.t === 'hurt') {
@@ -297,7 +297,7 @@ async function itemFly(e, s) {
   await tween(0.55, (p) => { sp.position.lerpVectors(from, to, p); sp.position.y += Math.sin(p * Math.PI) * 1.2; }, ease.inOut);
   scene.remove(sp); disposeSprite(sp);
   gore.sparks(to, 0xffd36a, 20, 3);
-  gore.floatText(to.clone().add(V(0, 0.5, 0)), it ? `¡${it.name}!` : '¡Objeto!', { color: '#ffd36a', scale: 0.5, dur: 1.6 });
+  gore.floatText(to.clone().add(V(0, 0.5, 0)), it ? `${it.name}!` : 'Item!', { color: '#ffd36a', scale: 0.5, dur: 1.6 });
   const b = P.holder.position.y;
   await tween(0.35, (p) => { P.holder.position.y = b + Math.sin(p * Math.PI) * 0.5; });
 }
@@ -325,7 +325,7 @@ async function playTurn(fx, s, isLast) {
         if (isLast && s.combat) for (const en of s.combat.enemies) if (!enemies.has(en.slot)) { const x = spawnEnemy(en, true); setIntent(x, en, s.combat.enemiesLoseNextTurn); setBar(x); }
         faceCombat();
         await wait(e.boss ? 0.9 : 0.45);
-        if (e.boss) gore.floatText(V(0, 2.2, 1.5), '¡JEFE!', { color: '#ff4d5e', scale: 1.2, dur: 1.4 });
+        if (e.boss) gore.floatText(V(0, 2.2, 1.5), 'BOSS!', { color: '#ff4d5e', scale: 1.2, dur: 1.4 });
         break;
       }
       case 'drum': {
@@ -361,7 +361,7 @@ async function playTurn(fx, s, isLast) {
         const en = enemies.get(e.slot);
         if (en && !lunged) { await lunge(en); lunged = true; }
         await swing();
-        gore.floatText(chest(P.holder, 2.2), '¡FALLÓ! 🍶', { color: '#c9bde0' });
+        gore.floatText(chest(P.holder, 2.2), 'MISS! 🍶', { color: '#c9bde0' });
         await unswing();
         break;
       }
@@ -396,7 +396,7 @@ async function playTurn(fx, s, isLast) {
       case 'item': await itemFly(e, s); break;
       case 'buy': gore.sparks(V(0, 1.6, -2.2), 0x1fc9a0, 18, 2.5); await wait(0.2); break;
       case 'pact': {
-        if (e.blood) { gore.bloodBurst(chest(P.holder, 1.4), 18, V(0, 1, 0), 2.5); flash(P.rig.root, 0x9b1020, 0.6); gore.floatText(chest(P.holder, 2.4), '🩸 pacto sellado', { color: '#ff4d5e' }); }
+        if (e.blood) { gore.bloodBurst(chest(P.holder, 1.4), 18, V(0, 1, 0), 2.5); flash(P.rig.root, 0x9b1020, 0.6); gore.floatText(chest(P.holder, 2.4), '🩸 pact sealed', { color: '#ff4d5e' }); }
         else gore.sparks(chest(P.holder, 1.4), 0xffa31a, 20, 3);
         await wait(0.35);
         break;
@@ -430,7 +430,7 @@ async function playTurn(fx, s, isLast) {
       case 'room_cleared': {
         if (lunged) { await walkTo(P.holder, SPOT_COMBAT, 6); lunged = false; }
         room.built.setLocked(false); room.locked = false;
-        gore.floatText(V(0, 2.0, 1.5), '¡Cuarto limpio!', { color: '#1fc9a0', scale: 0.7, dur: 1.3 });
+        gore.floatText(V(0, 2.0, 1.5), 'Room cleared!', { color: '#1fc9a0', scale: 0.7, dur: 1.3 });
         for (const c of [0xe0338a, 0xffa31a, 0x1fc9a0, 0x9b5de5]) gore.sparks(V(0, 2.5, 0), c, 8, 4);
         shield.visible = false;
         await wait(0.3);
@@ -438,13 +438,13 @@ async function playTurn(fx, s, isLast) {
       }
       case 'boss_down': {
         room.built.setLocked(false); room.locked = false;
-        gore.floatText(V(0, 2.1, 1.5), '¡JEFE DERROTADO!', { color: '#ffd36a', scale: 1.0, dur: 2 });
+        gore.floatText(V(0, 2.1, 1.5), 'BOSS DEFEATED!', { color: '#ffd36a', scale: 1.0, dur: 2 });
         CAM.shake = 0.4;
         shield.visible = false;
         await wait(0.6);
         break;
       }
-      case 'altar_open': CAM.shake = 0.35; gore.floatText(V(0, 1.1, 1.8), '🌑 Altar Negro', { color: '#ff6b7a', scale: 0.7, dur: 1.6 }); await wait(0.4); break;
+      case 'altar_open': CAM.shake = 0.35; gore.floatText(V(0, 1.1, 1.8), '🌑 Black Altar', { color: '#ff6b7a', scale: 0.7, dur: 1.6 }); await wait(0.4); break;
       case 'descend': {
         const tp = room.built.contents.userData.trapdoorPos || V(2.6, 0, 1.2);
         await walkTo(P.holder, tp, 3.6);
@@ -459,13 +459,13 @@ async function playTurn(fx, s, isLast) {
         await tween(0.7, (p) => { P.holder.position.y = 7 * (1 - p); }, ease.bounce);
         CAM.shake = 0.25;
         gore.sparks(V(SPOT_IDLE.x, 0.1, SPOT_IDLE.z), 0xd4b8ff, 20, 3);
-        gore.floatText(V(0, 2.0, 1.5), `Piso ${e.floor}`, { color: '#ffa31a', scale: 1, dur: 1.6 });
+        gore.floatText(V(0, 2.0, 1.5), `Floor ${e.floor}`, { color: '#ffa31a', scale: 1, dur: 1.6 });
         break;
       }
       case 'revive': gore.hearts(chest(P.holder, 1.4), 8, '💚'); flash(P.rig.root, 0x30ff80, 0.8); await wait(0.4); break;
       case 'death': await playerDeath(); break;
       case 'win': {
-        gore.floatText(V(0, 2.2, 1.5), '🌅 ¡LIBRE!', { color: '#ffd36a', scale: 1.3, dur: 2.5 });
+        gore.floatText(V(0, 2.2, 1.5), '🌅 FREE!', { color: '#ffd36a', scale: 1.3, dur: 2.5 });
         for (let k = 0; k < 4; k++) { gore.sparks(chest(P.holder, 1.2), 0xffa31a, 20, 3); await wait(0.2); }
         const b = P.holder.position.y;
         await tween(1.4, (p) => { P.holder.position.y = b + p * 1.5; }, ease.inOut);
@@ -550,14 +550,14 @@ async function apply(s) {
 
 async function load() {
   try {
-    const r = await fetch(API, { cache: 'no-store' });
+    const r = await fetch(`${API}?fx=1`, { cache: 'no-store' }); // ?fx=1: el servidor solo manda las animaciones si se piden
     if (!r.ok) return;
     const s = await r.json();
     if (!latest || s.turn !== latest.turn || s.status !== latest.status || JSON.stringify(s.fairness) !== JSON.stringify(latest.fairness)) enqueue(s);
   } catch (err) { console.error(err); }
 }
 async function act(action, args = {}) {
-  const r = await fetch(`${API}/action`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action, turn: latest ? latest.turn : undefined, ...args }) });
+  const r = await fetch(`${API}/action?fx=1`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action, turn: latest ? latest.turn : undefined, ...args }) });
   const s = await r.json();
   errMsg = s.error || '';
   if (s.error) { hud.controls(latest || s, act, errMsg); return; }

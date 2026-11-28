@@ -361,6 +361,8 @@ const BY_NAME = {
   'Perro Sombra': 'perro_sombra', 'Ánima Errante': 'anima_errante', 'Calavera Maldita': 'calavera_maldita', 'Ahuízotl': 'ahuizotl',
   'Viento de Obsidiana': 'viento_obsidiana', 'Guerrero Caído': 'guerrero_caido', 'Murciélago de Obsidiana': 'murcielago', 'Itzpapálotl': 'itzpapalotl',
   'Jaguar Devorador': 'jaguar', 'Serpiente de Aguas Negras': 'serpiente', 'Tzitzimitl': 'tzitzimitl', 'Mictlantecuhtli': 'mictlantecuhtli',
+  // nombres en inglés (los de arriba quedan para partidas guardadas antes de traducir)
+  'Shadow Dog': 'perro_sombra', 'Wandering Soul': 'anima_errante', 'Cursed Skull': 'calavera_maldita', 'Obsidian Wind': 'viento_obsidiana', 'Fallen Warrior': 'guerrero_caido', 'Obsidian Bat': 'murcielago', 'Devouring Jaguar': 'jaguar', 'Black Water Serpent': 'serpiente',
 };
 export function makeEnemy(name) {
   const b = BUILDERS[BY_NAME[name]] || BUILDERS.perro_sombra;
