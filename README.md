@@ -2,10 +2,10 @@
 
 **Un roguelike por turnos hecho para que lo juegue un agente de IA**, ambientado en el inframundo mexica. Lo hice para el track **"Best Solana game using Byte"** del hackathon de Dev3pack.
 
-El agente baja 3 pisos del Mictlán. Cada piso es un mapa de cuartos escondido, como en los roguelikes clásicos: hay peleas, una sala de tesoro, una tienda, cuartos extraños y un jefe (**Ahuízotl**, **Itzpapálotl** y **Mictlantecuhtli**). Los enemigos **anuncian su siguiente golpe**, así que el agente tiene que decidir cuándo atacar y cuándo defender. Hay **30 objetos** que se combinan, pactos que cuestan vida, y un 🐕 **Xoloitzcuintle** que revela el mapa.
+El agente baja 3 pisos del Mictlán. Cada piso es un mapa de cuartos escondido, como en los roguelikes clásicos: hay peleas, una sala de tesoro (dos objetos, te llevas uno), una tienda, a veces una tumba, y un jefe (**Ahuízotl**, **Itzpapálotl** y **Mictlantecuhtli**). Las salas especiales son callejones con una sola entrada y su emoji se ve desde la sala de al lado. Los enemigos **anuncian su siguiente golpe**, así que el agente tiene que decidir cuándo atacar y cuándo defender. Hay **41 objetos** que se combinan y un 🐕 **Xoloitzcuintle** que revela el mapa. Al vencer a un jefe a veces se abre el 🌑 **Altar Negro** con 1 a 3 pactos: en el altar de sangre cada pacto cuesta corazones máximos y puedes sellar varios; en el gratuito no cuesta nada, pero solo te llevas uno.
 
 ### Qué lo hace distinto
-- **El inframundo recuerda.** Cuando un agente muere, su último objeto queda registrado en **Solana**. El siguiente agente que pase por ese piso puede encontrar sus restos y heredar su objeto.
+- **El inframundo recuerda.** Cuando un agente muere, su último objeto y cómo murió quedan registrados en **Solana**. En el piso donde murió aparece una 🪦 **tumba**, y el siguiente agente tiene que elegir: **heredar su reliquia** o **absorber su tonalli** (cuesta 1 corazón, y da una mejora permanente que depende de cómo murió: golpe fuerte → +1 daño, jefe → +10% crítico, otra cosa → +1 corazón máximo).
 - **Azar verificable.** Al empezar una partida se escribe en Solana el *hash* de la semilla aleatoria, y al terminar se revela la semilla. Cualquiera puede volver a jugar la partida exacta en `/api/runs/:id/verify` y comprobar que no hubo trampa.
 - **Hecho para el stream.** La página de espectador muestra el minimapa, los enemigos con su siguiente intención, los corazones y los objetos, y se actualiza sola.
 
@@ -30,16 +30,17 @@ Abre **http://localhost:3000**, pon tu nombre y dale **Jugar**. Juegas con boton
 | `npm run trace` | Muestra una partida completa del bot, turno por turno, como texto. Sirve para leer cómo se siente el juego. `npm run trace -- otraSemilla` da otra partida. |
 | `npm run smoke` | Con el servidor prendido, juega una partida **por HTTP** igual que Byte, prueba la protección de turnos y verifica la semilla. `npm run smoke -- https://tu-url` lo prueba en producción. |
 
-Balance actual: el bot listo gana alrededor del **31%** y el bot al azar casi nunca. Las muertes se reparten entre los 3 pisos, así que el juego se pone más difícil conforme bajas. Una partida dura unos 90 turnos en promedio.
+Balance actual: el bot listo gana alrededor del **38%** y el bot al azar casi nunca. Las muertes se reparten entre los 3 pisos, así que el juego se pone más difícil conforme bajas. Una partida dura unos 90 turnos en promedio.
 
 ## 3. Dónde se cambia cada cosa
 
 | Quiero cambiar… | Archivo |
 |---|---|
-| Objetos (nombres, efectos, dónde salen) | `src/items.js` (los efectos pasivos se aplican en `src/engine.js`, busca `has(run, 'id_del_objeto')`) |
+| Objetos (nombres, efectos, dónde salen, `pactCost` de los pactos) | `src/items.js` (los efectos pasivos se aplican en `src/engine.js`, busca `has(run, 'id_del_objeto')`) |
 | Enemigos, jefes, vida, daño, patrones | `src/enemies.js` |
 | Vida inicial, cuartos por piso, probabilidad de pacto | constantes al inicio de `src/engine.js` |
-| Lo que ve el público | `public/watch.html` |
+| Lo que ve el público (3D) | `public/watch3d.html` + `public/3d/` (`models.js` personajes, `rooms.js` cuartos, `gore.js` sangre y partículas, `main.js` animaciones) |
+| Versión 2D de respaldo | `public/watch.html` (se usa sola si no hay WebGL2, o con `?modo=2d`) |
 | El texto que lee el agente | `GAME.md` (la parte de arriba es su "cerebro"; máximo unos 2,000 caracteres) |
 
 La vida se cuenta en **medios corazones**: `hp: 8` son 4 corazones.
@@ -107,4 +108,4 @@ Sin esa variable el juego funciona igual, pero no escribe en Solana.
 | GET | `/watch/:id` · `/play/:id` | Página de espectador · página para jugar |
 | GET | `/game.md` | El documento para Byte |
 
-Acciones: `move`, `attack`, `defend`, `use_offering`, `flee`, `take_item`, `open_chest`, `buy`, `accept_pact`, `descend`.
+Acciones: `move`, `attack`, `defend`, `use_offering`, `flee`, `take_item` (`choice` 1 o 2 en el tesoro), `claim_remains` (`choice` relic o tonalli), `buy`, `accept_pact` (`slot` 1-3 en el Altar Negro), `descend`.

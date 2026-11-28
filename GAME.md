@@ -1,25 +1,23 @@
 # Mictlán
 
-You are a soul descending into Mictlán, the Mexica underworld. There are 3 floors. Each floor is a hidden map of rooms. Find the boss room, beat the boss, then `descend` through the trapdoor. Beat Mictlantecuhtli on floor 3 to win. If your hearts reach 0, the run ends.
+Eres un alma que baja al Mictlán, el inframundo mexica. Hay 3 pisos, cada uno un mapa oculto de cuartos. Encuentra al jefe, véncelo y usa `descend`. Vence a Mictlantecuhtli en el piso 3 para ganar. Si tus corazones llegan a 0, se acaba.
 
-## Rules the state won't tell you
-- `player.hp` and `maxHp` count HALF hearts (hp 8 = 4 hearts). Blue shield hearts are lost first.
-- Every enemy shows its `nextIntent` before you act: `strike`, `heavy_strike`, `guard` (it takes half damage and doesn't attack) or `summon`. `combat.incomingHeartsIfYouDontDefend` adds them up.
-- `defend` blocks strikes completely and halves heavy strikes. Attacking an enemy that is guarding wastes half your damage.
-- A fight locks the doors. `flee` takes you back to the previous room for 0.5 hearts. The enemies stay there, and you can't flee from a boss.
-- Only the boss is required. Other rooms: treasure (a free item), shop (pay in jade), strange rooms (an offering, a cursed chest, or the remains of an agent who died there, whose item you can `take_item`). Combat rooms sometimes drop loot.
-- After a boss: `take_item` the item on the pedestal before you `descend`, or you lose it. Sometimes a PACT appears: a powerful item that costs max hearts forever.
-- `use_offering` heals 1 heart. During a fight it uses up your turn.
-- ALWAYS send `turn` with the current `turn` value from the state. If it's wrong, the move is rejected with an `error` and nothing happens.
+## Reglas que el estado no dice
+- `player.hp`/`maxHp` cuentan MEDIOS corazones (hp 8 = 4 corazones). El escudo azul se pierde primero.
+- Cada enemigo muestra su `nextIntent`: `strike`, `heavy_strike`, `guard` (recibe la mitad, no ataca) o `summon`. `combat.incomingHeartsIfYouDontDefend` los suma.
+- `defend` bloquea golpes normales y reduce a la mitad los fuertes. Pegarle a quien se cubre hace la mitad.
+- Las peleas cierran las puertas. `flee` vuelve al cuarto anterior por 0.5 corazones; los enemigos se quedan. No se huye de un jefe. Lo que invoca un jefe muere de 1 golpe.
+- Las salas especiales son callejones y se ven desde al lado: tesoro (2 objetos, `take_item` choice 1 o 2, el otro se pierde), tienda (jade) y tumba.
+- La tumba es de un agente que murió en este piso (registrado en Solana). `claim_remains`: "relic" toma su objeto; "tonalli" cuesta 1 corazón y da una mejora permanente según cómo murió.
+- Tras un jefe: `take_item` del pedestal antes de `descend`. A veces se abre el Altar Negro con 1-3 pactos (`accept_pact` slot): de sangre cuestan corazones máximos (puedes tomar varios); gratis, solo uno.
+- `use_offering` cura 1 corazón; en pelea gasta tu turno.
+- SIEMPRE manda `turn` = el `turn` actual, o se rechaza.
 
-## Strategy
-Explore floor 1 fully to power up. On later floors, explore only while you're above half health. Defend when a heavy strike is coming, or kill that enemy first. Low on hearts? Go to the boss. Items combine: damage + extra hits + crits stack up. `map.routeToBoss` and `map.routeToNearestUnexplored` give you lists of directions.
+## Estrategia
+Explora todo el piso 1. Después, explora solo con más de media vida. Defiende los golpes fuertes o mata primero a ese enemigo. ¿Poca vida? Ve al jefe. Usa `map.routeToBoss` / `map.routeToNearestUnexplored`.
 
-## What to narrate
-The heavy strike you see coming, every new item and how it combines with the others, the pact decision (power vs life), your last heart, the remains of fallen agents ("who died here?"), and Mictlantecuhtli getting angrier below half health.
-
-## Good to know
-It's turn-based: the game waits forever and nothing happens until you act. A finished run keeps returning its final state. `lastEvents` says what just happened. The random seed is committed on Solana when a run starts and revealed when it ends.
+## Narra en español
+El golpe fuerte que viene, cada objeto nuevo y sus combos, las elecciones del tesoro y la tumba, el pacto (poder contra vida), tu último corazón, el agente caído ("¿quién era?") y a Mictlantecuhtli furioso bajo media vida. `lastEvents` dice lo que acaba de pasar.
 
 ```json
 {
@@ -36,7 +34,7 @@ It's turn-based: the game waits forever and nothing happens until you act. A fin
     "actions": [
       {
         "name": "move",
-        "description": "Walk through a door. Entering an uncleared combat or boss room starts a fight.",
+        "description": "Cruza una puerta. Entrar a un cuarto de pelea o de jefe sin limpiar empieza una pelea.",
         "method": "POST",
         "path": "/api/runs/{{gameId}}/action",
         "body": { "action": "move", "direction": "{{direction}}", "turn": "{{turn}}" },
@@ -47,7 +45,7 @@ It's turn-based: the game waits forever and nothing happens until you act. A fin
       },
       {
         "name": "attack",
-        "description": "Hit the enemy in that slot (1-3) with all your hits.",
+        "description": "Pega al enemigo de ese slot (1-3) con todos tus golpes.",
         "method": "POST",
         "path": "/api/runs/{{gameId}}/action",
         "body": { "action": "attack", "target": "{{target}}", "turn": "{{turn}}" },
@@ -58,7 +56,7 @@ It's turn-based: the game waits forever and nothing happens until you act. A fin
       },
       {
         "name": "defend",
-        "description": "Block strikes fully and halve heavy strikes this turn.",
+        "description": "Bloquea los golpes normales y reduce a la mitad los fuertes este turno.",
         "method": "POST",
         "path": "/api/runs/{{gameId}}/action",
         "body": { "action": "defend", "turn": "{{turn}}" },
@@ -66,7 +64,7 @@ It's turn-based: the game waits forever and nothing happens until you act. A fin
       },
       {
         "name": "use_offering",
-        "description": "Burn an offering to heal 1 heart. In a fight it uses up your turn.",
+        "description": "Quema una ofrenda para curar 1 corazón. En pelea gasta tu turno.",
         "method": "POST",
         "path": "/api/runs/{{gameId}}/action",
         "body": { "action": "use_offering", "turn": "{{turn}}" },
@@ -74,7 +72,7 @@ It's turn-based: the game waits forever and nothing happens until you act. A fin
       },
       {
         "name": "flee",
-        "description": "Escape back to the previous room (costs 0.5 hearts). Not allowed against bosses.",
+        "description": "Huye al cuarto anterior (cuesta 0.5 corazones). No se puede contra jefes.",
         "method": "POST",
         "path": "/api/runs/{{gameId}}/action",
         "body": { "action": "flee", "turn": "{{turn}}" },
@@ -82,24 +80,31 @@ It's turn-based: the game waits forever and nothing happens until you act. A fin
       },
       {
         "name": "take_item",
-        "description": "Pick up the item, offering or fallen agent's relic in this room.",
+        "description": "Toma un objeto. Sala del tesoro: elige el pedestal 1 o 2 (el otro se pierde). Pedestal del jefe: choice se ignora, manda 1.",
         "method": "POST",
         "path": "/api/runs/{{gameId}}/action",
-        "body": { "action": "take_item", "turn": "{{turn}}" },
-        "params": { "turn": { "type": "number", "required": true } }
+        "body": { "action": "take_item", "choice": "{{choice}}", "turn": "{{turn}}" },
+        "params": {
+          "choice": { "type": "string", "choices": ["1", "2"], "required": true },
+          "turn": { "type": "number", "required": true }
+        },
+        "decision": true
       },
       {
-        "name": "open_chest",
-        "description": "Open the cursed chest: treasure, jade, an offering... or a trap or ambush.",
+        "name": "claim_remains",
+        "description": "En una tumba elige UNA: 'relic' toma el objeto del agente caído; 'tonalli' cuesta 1 corazón y da una mejora permanente según cómo murió.",
         "method": "POST",
         "path": "/api/runs/{{gameId}}/action",
-        "body": { "action": "open_chest", "turn": "{{turn}}" },
-        "params": { "turn": { "type": "number", "required": true } },
+        "body": { "action": "claim_remains", "choice": "{{choice}}", "turn": "{{turn}}" },
+        "params": {
+          "choice": { "type": "string", "choices": ["relic", "tonalli"], "required": true },
+          "turn": { "type": "number", "required": true }
+        },
         "decision": true
       },
       {
         "name": "buy",
-        "description": "Buy a shop slot with jade: 1 offering, 2 tamal (heal), 3 item.",
+        "description": "Compra un slot de la tienda con jade: 1 ofrenda, 2 tamal (cura), 3 objeto.",
         "method": "POST",
         "path": "/api/runs/{{gameId}}/action",
         "body": { "action": "buy", "slot": "{{slot}}", "turn": "{{turn}}" },
@@ -110,16 +115,19 @@ It's turn-based: the game waits forever and nothing happens until you act. A fin
       },
       {
         "name": "accept_pact",
-        "description": "Accept Mictlantecuhtli's pact: a powerful item for max hearts, forever.",
+        "description": "En el Altar Negro, sella el pacto de ese slot (1-3). Altar de sangre: cuesta corazones máximos para siempre y puedes sellar varios. Altar gratuito: no cuesta, pero solo puedes tomar uno.",
         "method": "POST",
         "path": "/api/runs/{{gameId}}/action",
-        "body": { "action": "accept_pact", "turn": "{{turn}}" },
-        "params": { "turn": { "type": "number", "required": true } },
+        "body": { "action": "accept_pact", "slot": "{{slot}}", "turn": "{{turn}}" },
+        "params": {
+          "slot": { "type": "string", "choices": ["1", "2", "3"], "required": true },
+          "turn": { "type": "number", "required": true }
+        },
         "decision": true
       },
       {
         "name": "descend",
-        "description": "Drop through the trapdoor to the next floor. Items left behind are lost.",
+        "description": "Baja por la trampilla al siguiente piso. Lo que dejes atrás se pierde.",
         "method": "POST",
         "path": "/api/runs/{{gameId}}/action",
         "body": { "action": "descend", "turn": "{{turn}}" },
@@ -130,12 +138,12 @@ It's turn-based: the game waits forever and nothing happens until you act. A fin
     "finish": { "path": "status", "equals": ["won", "dead"] },
     "result": {
       "win": { "path": "status", "equals": ["won"] },
-      "score": { "path": "score", "label": "pts" }
+      "score": { "path": "score", "label": "puntos" }
     },
     "watchUrl": "{{BASE_URL}}/watch/{{gameId}}",
     "bets": [
       { "id": "wins", "type": "win" },
-      { "id": "floor", "type": "reach", "path": "floor", "label": "floor", "at": [2, 3] }
+      { "id": "floor", "type": "reach", "path": "floor", "label": "piso", "at": [2, 3] }
     ]
   }
 }

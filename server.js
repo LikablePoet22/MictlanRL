@@ -29,7 +29,7 @@ function fairness(run, req) {
   const over = run.status !== 'playing';
   return {
     fairness: {
-      howItWorks: 'The random seed is hashed and written to Solana when the run starts; the seed itself is revealed on-chain when it ends. Anyone can replay the run and check nothing was rigged.',
+      howItWorks: 'El hash de la semilla aleatoria se escribe en Solana al empezar la partida, y la semilla se revela en la cadena al terminar. Cualquiera puede volver a jugarla y comprobar que no hubo trampa.',
       seedHash: run.seedHash,
       commitTx: solana.explorer(run.commitTx),
       revealTx: solana.explorer(run.revealTx),
@@ -57,22 +57,22 @@ app.post('/api/runs', (req, res) => {
 // ───────────── leer estado (sin efectos secundarios) ─────────────
 app.get('/api/runs/:id', (req, res) => {
   const run = store.runs[req.params.id];
-  if (!run) return res.status(404).json({ error: `run ${req.params.id} not found` });
+  if (!run) return res.status(404).json({ error: `no existe la partida ${req.params.id}` });
   send(res, run, req);
 });
 
 // ───────────── hacer una acción ─────────────
 app.post('/api/runs/:id/action', (req, res) => {
   const run = store.runs[req.params.id];
-  if (!run) return res.status(404).json({ error: `run ${req.params.id} not found` });
+  if (!run) return res.status(404).json({ error: `no existe la partida ${req.params.id}` });
   const body = req.body || {};
   const action = String(body.action || '');
   // protección contra movimientos repetidos: si mandan "turn", tiene que ser el turno actual
   if (body.turn !== undefined && body.turn !== null && body.turn !== '' && Number(body.turn) !== run.turn) {
-    return send(res, run, req, { error: `stale turn: you sent turn ${body.turn} but the current turn is ${run.turn}. Your previous move may already have happened; read the state and decide again.` });
+    return send(res, run, req, { error: `turno viejo: mandaste el turno ${body.turn}, pero el turno actual es ${run.turn}. Tu movimiento anterior quizá ya ocurrió; lee el estado y decide otra vez.` });
   }
   const args = {};
-  for (const k of ['direction', 'target', 'slot']) if (body[k] !== undefined && body[k] !== '') args[k] = String(body[k]);
+  for (const k of ['direction', 'target', 'slot', 'choice']) if (body[k] !== undefined && body[k] !== '') args[k] = String(body[k]);
   const wasPlaying = run.status === 'playing';
   const r = applyAction(run, action, args);
   if (r.error) return send(res, run, req, { error: r.error });
@@ -84,7 +84,7 @@ app.post('/api/runs/:id/action', (req, res) => {
 
 function onRunEnd(run) {
   if (run.status === 'dead' && run.items.length) {
-    const g = { runId: run.id, callsign: run.callsign, floor: run.floor, item: run.items[run.items.length - 1], turn: run.turn, at: Date.now() };
+    const g = { runId: run.id, callsign: run.callsign, floor: run.floor, item: run.items[run.items.length - 1], turn: run.turn, kind: run.result.deathKind, at: Date.now() };
     store.graveyard.push(g);
     if (store.graveyard.length > 500) store.graveyard.shift();
     solana.fallen(g).then((sig) => { if (sig) { g.tx = solana.explorer(sig); store.save(); } });
@@ -95,8 +95,8 @@ function onRunEnd(run) {
 // ───────────── verificación del azar ─────────────
 app.get('/api/runs/:id/verify', (req, res) => {
   const run = store.runs[req.params.id];
-  if (!run) return res.status(404).json({ error: 'run not found' });
-  if (run.status === 'playing') return res.json({ error: 'the seed is only revealed when the run ends' });
+  if (!run) return res.status(404).json({ error: 'no existe esa partida' });
+  if (run.status === 'playing') return res.json({ error: 'la semilla solo se revela cuando termina la partida' });
   const crypto2 = require('crypto');
   const hashOk = crypto2.createHash('sha256').update(run.seed).digest('hex') === run.seedHash;
   const rp = replay(run);
@@ -120,14 +120,17 @@ app.get('/api/recent', (req, res) => {
 });
 
 // ───────────── páginas ─────────────
-const watchHtml = () => fs.readFileSync(path.join(__dirname, 'public', 'watch.html'), 'utf8');
+// Vista 3D por defecto; la 2D queda como respaldo (?modo=2d, o automático si no hay WebGL2).
+const pageHtml = (req) => fs.readFileSync(path.join(__dirname, 'public', req.query.modo === '2d' ? 'watch.html' : 'watch3d.html'), 'utf8');
 function framable(res) {
   // Byte mete la página de espectador en un iframe: hay que permitirlo
   res.set('Content-Security-Policy', `frame-ancestors 'self' ${ARENA}`);
   res.type('text/html; charset=utf-8');
 }
-app.get('/watch/:id', (req, res) => { framable(res); res.send(watchHtml().replace('__MODE__', 'watch')); });
-app.get('/play/:id', (req, res) => { framable(res); res.send(watchHtml().replace('__MODE__', 'play')); });
+app.get('/watch/:id', (req, res) => { framable(res); res.send(pageHtml(req).replace('__MODE__', 'watch')); });
+app.get('/play/:id', (req, res) => { framable(res); res.send(pageHtml(req).replace('__MODE__', 'play')); });
+app.use('/3d', express.static(path.join(__dirname, 'public', '3d'), { maxAge: '5m' }));
+app.use('/vendor/three', express.static(path.join(__dirname, 'node_modules', 'three', 'build'), { maxAge: '7d' }));
 app.get('/', (req, res) => { res.type('html'); res.send(fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8')); });
 
 // El documento para subir a Byte, con tu URL ya puesta

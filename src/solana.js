@@ -2,7 +2,8 @@
 // Todo se escribe como "memos" firmados por la wallet del servidor:
 //   mictlan|commit|<runId>|<seedHash>                 -> al empezar (compromiso del azar)
 //   mictlan|end|<runId>|<status>|<score>|<seed>       -> al terminar (revela la semilla)
-//   mictlan|fallen|<runId>|<callsign>|<floor>|<item>|<turn> -> cuando un agente muere
+//   mictlan|fallen|<runId>|<callsign>|<floor>|<item>|<turn>|<kind> -> cuando un agente muere
+//   (kind = cómo murió: heavy | boss | strike | flee; los memos viejos sin kind cuentan como strike)
 // Así cualquiera puede comprobar en el explorer que la semilla no se cambió,
 // y el "cementerio" de agentes muertos vive en la cadena.
 // Si no configuras SOLANA_SECRET_KEY, el juego funciona igual pero sin escribir en Solana.
@@ -52,7 +53,7 @@ async function memo(text) {
 
 const commit = (runId, seedHash) => memo(`mictlan|commit|${runId}|${seedHash}`);
 const reveal = (runId, status, score, seed) => memo(`mictlan|end|${runId}|${status}|${score}|${seed}`);
-const fallen = (g) => memo(`mictlan|fallen|${g.runId}|${clean(g.callsign)}|${g.floor}|${g.item}|${g.turn}`);
+const fallen = (g) => memo(`mictlan|fallen|${g.runId}|${clean(g.callsign)}|${g.floor}|${g.item}|${g.turn}|${g.kind || 'strike'}`);
 
 // Reconstruye el cementerio leyendo los memos de la wallet (por si el servidor perdió su disco).
 async function readGraveyardFromChain(limit = 500) {
@@ -62,8 +63,8 @@ async function readGraveyardFromChain(limit = 500) {
   for (const s of sigs) {
     if (!s.memo || !s.memo.includes('mictlan|fallen|')) continue;
     const m = s.memo.slice(s.memo.indexOf('mictlan|fallen|')).replace(/"$/, '');
-    const [, , runId, callsign, floor, item, turn] = m.split('|');
-    out.push({ runId, callsign, floor: Number(floor), item, turn: Number(turn), tx: explorer(s.signature) });
+    const [, , runId, callsign, floor, item, turn, kind] = m.split('|');
+    out.push({ runId, callsign, floor: Number(floor), item, turn: Number(turn), kind: kind || 'strike', tx: explorer(s.signature) });
   }
   return out.reverse();
 }

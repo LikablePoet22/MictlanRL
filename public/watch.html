@@ -39,7 +39,7 @@
   .room.visited { background: #3a2c4e; }
   .room.cleared { opacity: .75; }
   .room.here { background: var(--bone); color: #000; box-shadow: 0 0 0 2px var(--marigold), 0 0 16px rgba(255,163,26,.6); opacity: 1; }
-  .room.boss { border-color: var(--blood); }
+  .room.boss, .room.altar { border-color: var(--blood); }
   .legend { font-size: 11px; color: var(--muted); margin-top: 6px; text-align: center; }
 
   /* escenario */
@@ -74,8 +74,16 @@
   .card.pact { border-color: var(--blood); box-shadow: 0 0 40px rgba(229,56,59,.25); }
   .card.fallen { border-color: var(--soul); }
   .card a { color: var(--soul); font-size: 12px; }
+  .card.tonalli { border-color: var(--marigold); box-shadow: 0 0 40px rgba(229,56,59,.2); }
+  .or { font-family: 'Grenze Gotisch', serif; font-size: 30px; color: var(--muted); align-self: center; }
+  .tomb { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .tombhead { text-align: center; font-size: 15px; }
+  .tombhead span { color: var(--muted); font-size: 13px; }
+  .tombhead a { color: var(--soul); font-size: 12px; }
+  .tombchoices { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
+  .tombchoices .card { width: 220px; }
   .shop { display: flex; gap: 12px; }
-  .shop .card { width: 160px; padding: 12px; }
+  .shop .card { width: 180px; padding: 12px; }
   .shop .card.sold { opacity: .35; }
   .price { margin-top: 6px; color: var(--jade); font-weight: 700; }
   .empty { color: var(--muted); font-size: 15px; text-align: center; }
@@ -132,8 +140,8 @@ const MODE = '__MODE__';
 if (MODE === 'play') document.body.classList.add('play');
 const runId = location.pathname.split('/').filter(Boolean).pop();
 const API = `/api/runs/${runId}`;
-const ICON = { start: '🏠', combat: '⚔️', treasure: '👑', shop: '💰', event: '❔', boss: '💀', unexplored: '' };
-const TITLE = { start: 'Entrada', combat: 'Cuarto de pelea', treasure: 'Sala del tesoro', shop: 'La tienda', event: 'Cuarto extraño', boss: 'Cuarto del jefe' };
+const ICON = { start: '🏠', combat: '⚔️', treasure: '👑', shop: '💰', grave: '🪦', altar: '🌑', boss: '💀', unexplored: '' };
+const TITLE = { start: 'Entrada', combat: 'Cuarto de pelea', treasure: 'Sala del tesoro', shop: 'La tienda', grave: 'La tumba', altar: 'El Altar Negro', boss: 'Cuarto del jefe' };
 const INTENT = {
   strike: (e) => `⚔️ Golpe · ${e.nextHitHearts} ❤`,
   heavy_strike: (e) => `💥 GOLPE FUERTE · ${e.nextHitHearts} ❤`,
@@ -170,7 +178,7 @@ function mapHtml(m) {
     const r = byPos[`${x},${y}`];
     if (!r) { cells += '<div class="cell"></div>'; continue; }
     const cls = ['cell', 'room', r.type, r.visited ? 'visited' : '', r.cleared ? 'cleared' : '', r.here ? 'here' : ''].join(' ');
-    cells += `<div class="${cls}" title="${r.id}">${r.here ? '🧍' : (r.type === 'unexplored' ? '?' : ICON[r.type])}</div>`;
+    cells += `<div class="${cls}" title="${r.id}">${r.here ? '🧍' : ICON[r.type]}</div>`;
   }
   const size = Math.min(54, Math.floor(240 / Math.max(cols, 3)));
   return `<div class="map" style="grid-template-columns: repeat(${cols}, ${size}px)">${cells}</div>`;
@@ -189,12 +197,18 @@ function stageHtml(s) {
   const c = s.room.contents;
   let out = '';
   const itemCard = (it, cls = 'item', extra = '') => `<div class="card ${cls}"><div class="em">${it.emoji}</div><div class="nm">${esc(it.name)}</div><div class="ds">${esc(it.effect)}</div>${extra}</div>`;
+  if (c.treasure) out += c.treasure.map((t, i) => (i ? '<div class="or">o</div>' : '') + itemCard(t.item, 'item', `<div class="price">opción ${t.choice}</div>`)).join('');
   if (c.pedestal) out += itemCard(c.pedestal);
-  if (c.pact) out += itemCard(c.pact.item, 'pact', `<div class="price" style="color:var(--blood)">Pacto: cuesta ${c.pact.costMaxHearts} ❤ máximo</div>`);
-  if (c.shop) out += `<div class="shop">${c.shop.map((x) => `<div class="card ${x.sold ? 'sold' : ''}"><div class="em" style="font-size:40px">${typeof x.what === 'object' && x.what ? x.what.emoji : x.slot === '1' ? '🕯️' : '🫔'}</div><div class="nm" style="font-size:14px">${esc(typeof x.what === 'object' && x.what ? x.what.name : x.what)}</div><div class="price">${x.sold ? 'VENDIDO' : x.price + ' jade'}</div></div>`).join('')}</div>`;
-  if (c.cursedChest) out += `<div class="card"><div class="em">🧰</div><div class="nm">Cofre maldito</div><div class="ds">Tesoro… o trampa.</div></div>`;
-  if (c.ofrenda) out += `<div class="card"><div class="em">🕯️🌼</div><div class="nm">Ofrenda de los vivos</div><div class="ds">Alguien allá arriba se acordó de ti.</div></div>`;
-  if (c.fallenAgent) out += itemCard(c.fallenAgent.left, 'fallen', `<div class="ds" style="margin-top:8px">⚰️ Aquí murió <b>${esc(c.fallenAgent.callsign)}</b> (turno ${c.fallenAgent.diedOnTurn})</div>${c.fallenAgent.onchainRecord ? `<a href="${c.fallenAgent.onchainRecord}" target="_blank">registro en Solana ↗</a>` : ''}`);
+  if (c.altar) out += `<div class="tomb"><div class="tombhead">🌑 ${c.altar.kind === 'blood' ? '<b style="color:var(--blood)">Pacto de sangre</b>: cada uno cuesta corazones máximos para siempre' : '<b style="color:var(--marigold)">Ofrenda gratuita</b>: no cuesta nada, pero solo puede tomar uno'}</div>
+    <div class="tombchoices">${c.altar.pacts.map((p) => itemCard(p.item, 'pact', `<div class="price" style="color:${p.costMaxHearts ? 'var(--blood)' : 'var(--marigold)'}">pacto ${p.slot} · ${p.costMaxHearts ? `cuesta ${p.costMaxHearts} ❤ máximo` : 'gratis'}</div>`)).join('')}</div></div>`;
+  if (c.shop) out += `<div class="shop">${c.shop.map((x) => { const it = typeof x.what === 'object' && x.what ? x.what : null; return `<div class="card ${x.sold ? 'sold' : ''}"><div class="em" style="font-size:40px">${it ? it.emoji : x.slot === '1' ? '🕯️' : '🫔'}</div><div class="nm" style="font-size:14px">${esc(it ? it.name : x.what)}</div>${it ? `<div class="ds" style="font-size:12px">${esc(it.effect)}</div>` : ''}<div class="price">${x.sold ? 'VENDIDO' : x.price + ' jade'}</div></div>`; }).join('')}</div>`;
+  if (c.tomb) {
+    const t = c.tomb, rel = t.chooseOne.relic, ton = t.chooseOne.tonalli;
+    out += `<div class="tomb"><div class="tombhead">🪦 Aquí yace <b>${esc(t.fallenAgent)}</b>, que murió en el turno ${t.diedOnTurn}${t.onchainRecord ? ` · <a href="${t.onchainRecord}" target="_blank">registro en Solana ↗</a>` : ''}<br><span>Solo puede llevarse una cosa.</span></div>
+      <div class="tombchoices">${itemCard(rel.item, 'fallen', `<div class="price" style="color:var(--soul)">Reliquia${rel.alreadyOwned ? ' (ya la tiene: 10 jade)' : ''}</div>`)}
+      <div class="or">o</div>
+      <div class="card tonalli"><div class="em">🔥</div><div class="nm">Su tonalli</div><div class="ds">${esc(t.fallenAgent)} ${esc(t.howTheyDied)}. Aprende de su muerte: <b>${esc(ton.gain)}</b></div><div class="price" style="color:var(--blood)">cuesta ${ton.costHearts} ❤</div></div></div></div>`;
+  }
   if (c.trapdoor) out += `<div class="card"><div class="em">🕳️</div><div class="nm">Trampilla</div><div class="ds">${esc(c.trapdoor)}</div></div>`;
   return out || `<div class="empty">${s.room.type === 'start' ? 'El inicio del piso. Silencio y niebla.' : 'Cuarto vacío.'}</div>`;
 }
@@ -211,8 +225,11 @@ function controlsHtml(s) {
   for (const a of s.availableActions) {
     if (a.direction) a.direction.forEach((d) => b += `<button onclick="act('move',{direction:'${d}'})">${L[d]}</button>`);
     else if (a.target) a.target.forEach((t) => { const e = s.combat.enemies.find((x) => x.slot === t); b += `<button onclick="act('attack',{target:'${t}'})">🗡️ atacar ${esc(e ? e.name : t)}</button>`; });
+    else if (a.action === 'accept_pact') a.slot.forEach((t) => { const p = s.room.contents.altar.pacts.find((x) => x.slot === t); b += `<button onclick="act('accept_pact',{slot:'${t}'})">🩸 pacto: ${p.item.emoji} ${esc(p.item.name)}${p.costMaxHearts ? ` (−${p.costMaxHearts} ❤ máx.)` : ' (gratis)'}</button>`; });
     else if (a.slot) a.slot.forEach((t) => b += `<button onclick="act('buy',{slot:'${t}'})">💰 comprar ${t}</button>`);
-    else b += `<button onclick="act('${a.action}')">${{ defend: '🛡️ defender', use_offering: '🕯️ usar ofrenda', flee: '🏃 huir', take_item: '✋ tomar', open_chest: '🧰 abrir cofre', accept_pact: '🩸 aceptar pacto', descend: '🕳️ bajar' }[a.action] || a.action}</button>`;
+    else if (a.action === 'take_item' && a.choice) a.choice.forEach((c) => { const t = s.room.contents.treasure.find((x) => x.choice === c); b += `<button onclick="act('take_item',{choice:'${c}'})">✋ tomar ${t.item.emoji} ${esc(t.item.name)}</button>`; });
+    else if (a.action === 'claim_remains') a.choice.forEach((c) => b += `<button onclick="act('claim_remains',{choice:'${c}'})">${c === 'relic' ? '🪦 heredar reliquia' : '🔥 absorber tonalli'}</button>`);
+    else b += `<button onclick="act('${a.action}')">${{ defend: '🛡️ defender', use_offering: '🕯️ usar ofrenda', flee: '🏃 huir', take_item: '✋ tomar', accept_pact: '🩸 aceptar pacto', descend: '🕳️ bajar' }[a.action] || a.action}</button>`;
   }
   return b + (errMsg ? `<span class="err">${esc(errMsg)}</span>` : '');
 }

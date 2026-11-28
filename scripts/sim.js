@@ -17,11 +17,24 @@ function smartMove(st) {
     pool.sort((a, b) => a.hp - b.hp);
     return ['attack', { target: pool[0].slot }];
   }
-  if (acts.take_item) return ['take_item'];
-  if (acts.accept_pact && p.maxHp >= 8) return ['accept_pact'];
+  if (acts.take_item) {
+    const t = st.room.contents.treasure;
+    if (!t) return ['take_item'];
+    const pref = t.find((x) => x.item.category === 'damage') || t[0];
+    return ['take_item', { choice: pref.choice }];
+  }
+  if (acts.claim_remains) {
+    const tomb = st.room.contents.tomb;
+    const wantSoul = acts.claim_remains.choice.includes('tonalli') && p.hp >= 6 && (tomb.chooseOne.relic.alreadyOwned || !tomb.chooseOne.tonalli.gain.includes('corazón'));
+    return ['claim_remains', { choice: wantSoul ? 'tonalli' : 'relic' }];
+  }
+  if (acts.accept_pact) {
+    const al = st.room.contents.altar;
+    const ok = al.pacts.filter((x) => acts.accept_pact.slot.includes(x.slot) && (al.kind === 'free' || p.maxHp - x.costMaxHearts * 2 >= 6));
+    if (ok.length) return ['accept_pact', { slot: (ok.find((x) => x.item.category === 'damage') || ok[0]).slot }];
+  }
   if (acts.buy) { const s = acts.buy.slot; if (s.includes('3')) return ['buy', { slot: '3' }]; if (s.includes('2') && p.hp < p.maxHp - 1) return ['buy', { slot: '2' }]; if (s.includes('1')) return ['buy', { slot: '1' }]; }
   if (acts.use_offering && p.hp <= p.maxHp - 2) return ['use_offering'];
-  if (acts.open_chest && p.hp >= 4) return ['open_chest'];
   const unexplored = st.map.routeToNearestUnexplored;
   if (acts.descend && (!unexplored || p.hp < p.maxHp / 2)) return ['descend'];
   const route = (p.hp >= p.maxHp / 2 && unexplored) ? unexplored : (st.map.routeToBoss || unexplored);
@@ -32,7 +45,7 @@ function smartMove(st) {
 function randomMove(st, rnd) {
   const a = st.availableActions[Math.floor(rnd() * st.availableActions.length)];
   const args = {};
-  for (const k of ['target', 'direction', 'slot']) if (a[k]) args[k] = a[k][Math.floor(rnd() * a[k].length)];
+  for (const k of ['target', 'direction', 'slot', 'choice']) if (a[k]) args[k] = a[k][Math.floor(rnd() * a[k].length)];
   return [a.action, args];
 }
 
@@ -60,7 +73,7 @@ for (const [name, pol] of [['listo', smartMove], ['azar', randomMove]]) {
   for (let i = 0; i < n; i++) {
     const r = play(pol, i, graveyard);
     res[r.status]++; turns += r.turn; items += r.items.length; score += (r.result ? r.result.score : 0);
-    if (r.status === 'dead') { floorDeath[r.floor] = (floorDeath[r.floor] || 0) + 1; const c = r.result.cause.replace(/ \(floor.*/, ''); causes[c] = (causes[c] || 0) + 1; if (r.items.length) graveyard.push({ callsign: r.callsign, floor: r.floor, item: r.items[r.items.length - 1], turn: r.turn }); }
+    if (r.status === 'dead') { floorDeath[r.floor] = (floorDeath[r.floor] || 0) + 1; const c = r.result.cause.replace(/ \(piso.*/, ''); causes[c] = (causes[c] || 0) + 1; if (r.items.length) graveyard.push({ callsign: r.callsign, floor: r.floor, item: r.items[r.items.length - 1], turn: r.turn, kind: r.result.deathKind }); }
   }
   console.log(`\n== bot ${name} (${n} partidas) ==`);
   console.log(`ganó ${(res.won / n * 100).toFixed(1)}%  murió ${(res.dead / n * 100).toFixed(1)}%  sin terminar ${res.playing}`);
