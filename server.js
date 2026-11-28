@@ -9,7 +9,7 @@ const { applyAction, toState, replay, ACTIONS } = require('./src/engine');
 const store = require('./src/store');
 const solana = require('./src/solana');
 const descent = require('./src/descent');
-const { advise } = require('./src/advisor');
+const { advise, plans } = require('./src/advisor');
 
 solana.init();
 descent.init({ store, solana });
@@ -80,7 +80,10 @@ function send(res, run, req, extra = {}) {
   const st = toState(run, { ...extra, ...(run.descent ? { descent: descent.publicFor(run), ...descent.lobbyOverride(run) } : {}), ...fairness(run, req) });
   if (!req.query.fx) delete st.recentFx;
   const out = {};
-  for (const [k, v] of Object.entries(st)) { out[k] = v; if (k === 'situation') out.advice = advise(st); }
+  for (const [k, v] of Object.entries(st)) {
+    out[k] = v;
+    if (k === 'situation') { out.advice = advise(st); const pl = plans(st); if (pl) out.plans = pl; }
+  }
   res.json(out);
 }
 
@@ -118,7 +121,7 @@ app.post('/api/runs/:id/action', (req, res) => {
     return send(res, run, req, { error: `stale turn: you sent turn ${body.turn}, but the current turn is ${run.turn}. Your previous move may have already happened; read the state and decide again.` });
   }
   const args = {};
-  for (const k of ['direction', 'target', 'slot', 'choice']) if (body[k] !== undefined && body[k] !== '') args[k] = String(body[k]);
+  for (const k of ['direction', 'to', 'target', 'slot', 'choice']) if (body[k] !== undefined && body[k] !== '') args[k] = String(body[k]);
   const wasPlaying = run.status === 'playing';
   const r = applyAction(run, action, args);
   if (r.error) return send(res, run, req, { error: r.error });

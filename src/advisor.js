@@ -59,11 +59,35 @@ function advise(st) {
   const toBoss = !(p.hp >= p.maxHp / 2 && unexplored);
   const route = toBoss ? (st.map.routeToBoss || unexplored) : unexplored;
   if (route && route.length) {
-    const why = route === unexplored ? `nearest unexplored room (${route.length} step${route.length > 1 ? 's' : ''})` : `toward the boss (${route.length} step${route.length > 1 ? 's' : ''}), health is too low to keep exploring`;
+    const to = route === unexplored ? 'unexplored' : 'boss';
+    const steps = `${route.length} room${route.length > 1 ? 's' : ''} away`;
+    const why = to === 'unexplored' ? `explore: nearest unexplored room (${steps})` : `health is too low to keep exploring: go to the boss (${steps})`;
+    // travel camina toda la ruta en 1 turno; si no está disponible, un paso con move
+    if (acts.travel && acts.travel.to.includes(to)) return go('travel', { to }, `${why}. Other options are in "plans"`);
     return go('move', { direction: route[0] }, why);
   }
   if (acts.descend) return go('descend', null, 'nothing left to do here');
   return go('move', { direction: acts.move.direction[0] }, 'keep moving');
+}
+
+// Fuera de pelea: las opciones de viaje con su pro y su contra, para que cada agente elija su estilo
+// (explorar todo, volver a la tienda, ir directo al jefe…). En pelea no hay planes: ahí manda `advice`.
+function plans(st) {
+  if (st.combat || st.status !== 'playing' || !st.map || !st.map.travel) return null;
+  const p = st.player;
+  const low = p.hp < p.maxHp / 2;
+  const out = [];
+  for (const t of st.map.travel) {
+    let why = null;
+    if (t.to === 'unexplored') why = `explore (${t.what}): more fights, jade and items${low ? ', but your health is low' : ''}`;
+    if (t.to === 'boss') why = /defeated/.test(t.what) ? `go down: ${t.what}` : low ? `fight ${t.what} now before getting weaker` : `rush ${t.what}: faster, but you skip loot for the next floors`;
+    if (t.to === 'shop') why = /not visited/.test(t.what) ? 'see what the shop sells' : `spend jade: ${t.what}`;
+    if (t.to === 'treasure') why = /not visited/.test(t.what) ? 'a treasure room you have not opened' : `go back for the treasure: ${t.what}`;
+    if (t.to === 'tomb') why = `${t.what}: inherit its relic or absorb its tonalli`;
+    if (t.to === 'altar') why = `${t.what}: power in exchange for max hearts`;
+    if (why) out.push({ travel: t.to, steps: t.steps, why });
+  }
+  return out.length ? out : null;
 }
 
 // Formato que usa el simulador y la prueba: ['action', { args }]
@@ -73,4 +97,4 @@ function smartMove(st) {
   return [action, Object.keys(args).length ? args : undefined];
 }
 
-module.exports = { advise, smartMove };
+module.exports = { advise, plans, smartMove };

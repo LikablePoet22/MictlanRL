@@ -509,7 +509,44 @@ function createRun({ id, callsign, seed, graveyard, descent }) {
 }
 
 // ─────────────────────────── acciones ───────────────────────────
-const ACTIONS = ['move', 'attack', 'defend', 'use_offering', 'flee', 'take_item', 'claim_remains', 'buy', 'accept_pact', 'descend'];
+const ACTIONS = ['move', 'travel', 'attack', 'defend', 'use_offering', 'flee', 'take_item', 'claim_remains', 'buy', 'accept_pact', 'descend'];
+
+// travel: caminar varios cuartos en UN turno hacia un destino conocido. No usa azar al caminar;
+// se detiene si entra a una pelea o a un cuarto nuevo. Cada agente elige su plan (explorar, tienda, jefe…).
+const TRAVEL_TO = ['unexplored', 'boss', 'shop', 'treasure', 'tomb', 'altar', 'start'];
+const shopUseful = (run, r) => r.shop && r.shop.some((x) => !x.sold && (x.kind !== 'item' || x.item));
+const TRAVEL_GOAL = {
+  unexplored: () => (r) => !r.visited,
+  boss: () => (r) => r.type === 'boss' && r.known >= 2,
+  shop: (run) => (r) => r.type === 'shop' && r.known >= 2 && (!r.visited || shopUseful(run, r)),
+  treasure: () => (r) => r.type === 'treasure' && r.known >= 2 && (!r.visited || (r.items && r.items.length > 0)),
+  tomb: () => (r) => r.type === 'grave' && r.known >= 2 && !(r.grave && r.grave.used),
+  altar: () => (r) => r.type === 'altar' && r.altar && !r.altar.closed && r.altar.offers.some((o) => !o.taken),
+  start: () => (r) => r.type === 'start',
+};
+function travelRoutes(run) {
+  const out = {};
+  for (const to of TRAVEL_TO) { const path = route(run, TRAVEL_GOAL[to](run)); if (path && path.length) out[to] = path; }
+  return out;
+}
+
+// Entrar al cuarto vecino en dirección d. Devuelve true si hay que detenerse (pelea o cuarto nuevo).
+// passing = va de paso en un travel: no describe cuartos ya conocidos.
+function stepInto(run, d, passing) {
+  const room = curRoom(run);
+  const next = neighbors(run, room)[d];
+  run.map.previous = room.id;
+  run.map.current = next.id;
+  const first = !next.visited;
+  fx(run, { t: 'move', dir: d, from: room.id, to: next.id });
+  next.visited = true; next.known = 2;
+  revealAdjacent(run);
+  const fight = (next.type === 'combat' || next.type === 'boss') && !next.cleared;
+  if (!passing || first || fight) log(run, `You go ${d} into ${describeRoomShort(next)}${first ? '' : ' (visited)'}.`);
+  if (fight) { startCombat(run, next); return true; }
+  if (!passing || first) describeOnEnter(run, next);
+  return first;
+}
 
 // Devuelve { error } si la acción no es válida (sin consumir azar ni turno).
 function applyAction(run, action, args = {}) {
@@ -526,6 +563,13 @@ function applyAction(run, action, args = {}) {
       const d = String(args.direction || '').toLowerCase();
       if (!DIRS[d]) return fail('direction must be north, south, east or west.');
       if (!neighbors(run, room)[d]) return fail(`there is no door to the ${d}. Doors here: ${Object.keys(neighbors(run, room)).join(', ')}.`);
+      break;
+    }
+    case 'travel': {
+      if (inCombat) return fail('the doors are shut during a fight: attack, defend, use_offering or flee.');
+      const to = String(args.to || '').toLowerCase();
+      if (!TRAVEL_TO.includes(to)) return fail(`to must be one of: ${TRAVEL_TO.join(', ')}.`);
+      if (!travelRoutes(run)[to]) return fail(`there is no known ${to} to travel to right now. You can travel to: ${Object.keys(travelRoutes(run)).join(', ') || 'nowhere (use move)'}.`);
       break;
     }
     case 'attack': {
@@ -597,18 +641,15 @@ function applyAction(run, action, args = {}) {
   run._fx = [];
 
   switch (action) {
-    case 'move': {
-      const d = String(args.direction).toLowerCase();
-      const next = neighbors(run, room)[d];
-      run.map.previous = room.id;
-      run.map.current = next.id;
-      const first = !next.visited;
-      fx(run, { t: 'move', dir: d, from: room.id, to: next.id });
-      next.visited = true; next.known = 2;
-      revealAdjacent(run);
-      log(run, `You go ${d} into ${describeRoomShort(next)}${first ? '' : ' (visited)'}.`);
-      if ((next.type === 'combat' || next.type === 'boss') && !next.cleared) startCombat(run, next);
-      else describeOnEnter(run, next);
+    case 'move': stepInto(run, String(args.direction).toLowerCase(), false); break;
+    case 'travel': {
+      const to = String(args.to).toLowerCase();
+      const path = travelRoutes(run)[to];
+      log(run, `You travel toward the ${to} (${path.length} room${path.length > 1 ? 's' : ''} away).`);
+      for (let i = 0; i < path.length; i++) {
+        const stop = stepInto(run, path[i], i < path.length - 1);
+        if (stop) break; // una pelea o un cuarto nuevo interrumpen el viaje
+      }
       break;
     }
     case 'attack': {
@@ -766,6 +807,29 @@ function route(run, isGoal) {
   return null;
 }
 
+// Destinos de travel con pasos y qué hay ahí (solo lo que el agente ya conoce). No usa azar.
+function travelInfo(run) {
+  if (run.combat || run.status !== 'playing') return [];
+  const rooms = Object.values(run.map.rooms);
+  const find = (to) => { const path = travelRoutes(run)[to]; if (!path) return null; let r = curRoom(run); for (const d of path) r = neighbors(run, r)[d]; return { path, r }; };
+  const out = [];
+  for (const to of TRAVEL_TO) {
+    const f = find(to);
+    if (!f) continue;
+    const { r } = f;
+    let what = '';
+    if (to === 'unexplored') what = `${rooms.filter((x) => !x.visited).length} rooms left unexplored on this floor`;
+    if (to === 'boss') what = r.cleared ? `boss defeated${r.trapdoor ? `: trapdoor to floor ${run.floor + 1}` : ''}${r.bossItem ? `, pedestal with ${BY_ID[r.bossItem].name}` : ''}` : `${FLOORS[run.floor - 1].boss.name} (boss)`;
+    if (to === 'shop') what = !r.visited ? 'shop, not visited yet' : `shop: ${r.shop.filter((x) => !x.sold && (x.kind !== 'item' || x.item)).map((x) => `${x.kind === 'item' ? BY_ID[x.item].name : x.kind === 'heal' ? 'tamal' : 'offering'} ${x.price} jade`).join(', ')} (you have ${run.player.jade})`;
+    if (to === 'treasure') what = !r.visited ? 'treasure room, not visited yet' : `treasure: ${r.items.map((x) => BY_ID[x].name).join(' or ')}`;
+    if (to === 'tomb') what = `tomb of ${r.grave.fallen.callsign}`;
+    if (to === 'altar') what = `Black Altar: ${r.altar.offers.filter((o) => !o.taken).map((o) => BY_ID[o.item].name).join(', ')}`;
+    if (to === 'start') what = 'the entrance of this floor';
+    out.push({ to, steps: f.path.length, what });
+  }
+  return out;
+}
+
 // ─────────────────────────── estado público (lo que ve el agente) ───────────────────────────
 function availableActions(run) {
   if (run.status !== 'playing') return [];
@@ -779,6 +843,8 @@ function availableActions(run) {
     return a;
   }
   a.push({ action: 'move', direction: Object.keys(neighbors(run, room)) });
+  const trips = Object.keys(travelRoutes(run));
+  if (trips.length) a.push({ action: 'travel', to: trips });
   if (takeable(run, room)) a.push(room.type === 'treasure' ? { action: 'take_item', choice: room.items.map((_, i) => String(i + 1)) } : { action: 'take_item' });
   if (room.grave && !room.grave.used) a.push({ action: 'claim_remains', choice: run.player.hp > TONALLI_COST ? ['relic', 'tonalli'] : ['relic'] });
   if (room.type === 'shop') {
@@ -918,6 +984,7 @@ function toState(run, extra = {}) {
       bossRoomKnown: bossRoom.known >= 2,
       routeToBoss: bossRoom.known >= 2 && bossRoom.id !== room.id ? route(run, (r) => r.type === 'boss') : null,
       routeToNearestUnexplored: route(run, (r) => !r.visited),
+      travel: travelInfo(run),
     },
     availableActions: availableActions(run),
     lastEvents: floorEvents(run).slice(-8),

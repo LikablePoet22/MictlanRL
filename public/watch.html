@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mictlán</title>
+<title>MictlánRL</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@600;800&family=Space+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -229,6 +229,7 @@ function controlsHtml(s) {
   let b = '';
   for (const a of s.availableActions) {
     if (a.direction) a.direction.forEach((d) => b += `<button onclick="act('move',{direction:'${d}'})">${L[d]}</button>`);
+    else if (a.action === 'travel') a.to.forEach((t) => b += `<button onclick="act('travel',{to:'${t}'})">${{ unexplored: '🧭 explore', boss: '💀 to the boss', shop: '💰 to the shop', treasure: '👑 to the treasure', tomb: '🪦 to the tomb', altar: '🌑 to the altar', start: '🏠 to the entrance' }[t] || t} ⏩</button>`);
     else if (a.target) a.target.forEach((t) => { const e = s.combat.enemies.find((x) => x.slot === t); b += `<button onclick="act('attack',{target:'${t}'})">🗡️ attack ${esc(e ? e.name : t)}</button>`; });
     else if (a.action === 'accept_pact') a.slot.forEach((t) => { const p = s.room.contents.altar.pacts.find((x) => x.slot === t); b += `<button onclick="act('accept_pact',{slot:'${t}'})">🩸 pact: ${p.item.emoji} ${esc(p.item.name)}${p.costMaxHearts ? ` (−${p.costMaxHearts} max ❤)` : ' (free)'}</button>`; });
     else if (a.slot) a.slot.forEach((t) => b += `<button onclick="act('buy',{slot:'${t}'})">💰 buy ${t}</button>`);
@@ -246,7 +247,7 @@ function render(s) {
   lastItems = s.items.length;
   root.innerHTML = `<div class="app">
     <header>
-      <div class="logo">Mictlán</div>
+      <div class="logo">MictlánRL</div>
       <div class="floorname">Piso ${s.floor}/${s.floorsTotal} · <b>${esc(s.floorName)}</b></div>
       <div class="chips">
         <div class="chip">agent <b>${esc(s.callsign)}</b></div>
@@ -263,7 +264,7 @@ function render(s) {
       <div class="arena">${stageHtml(s)}</div>
     </div>
     <div class="side">
-      <div class="panel log"><h3>What happens</h3>${s.lastEvents.slice().reverse().map((e) => `<div class="ev">${esc(e.replace(/^\[t\d+\]\s*/, ''))}</div>`).join('')}</div>
+      <div class="panel log"><h3>What happens</h3>${s.lastEvents.slice(-4).reverse().map((e) => `<div class="ev">${esc(e.replace(/^\[t\d+\]\s*/, ''))}</div>`).join('')}</div>
       <div class="panel fair"><h3>Verifiable randomness · Solana</h3>
         seed hash: <code>${s.fairness.seedHash.slice(0, 24)}…</code><br>
         ${s.fairness.commitTx ? `<a href="${s.fairness.commitTx}" target="_blank">on-chain commit ↗</a>` : s.fairness.onchain ? 'writing to Solana…' : 'Solana disabled on this server'}
