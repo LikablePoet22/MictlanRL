@@ -72,14 +72,16 @@ function cleanCallsign(raw) {
 }
 for (const g of store.graveyard) g.callsign = cleanCallsign(g.callsign); // tumbas guardadas antes de este arreglo
 
-const send = (res, run, req, extra = {}) => (res.locals.err = extra.error, res).json(toState(run, { ...extra, ...(run.descent ? { descent: descent.publicFor(run) } : {}), ...fairness(run, req) }));
+const send = (res, run, req, extra = {}) => (res.locals.err = extra.error, res).json(toState(run, { ...extra, ...(run.descent ? { descent: descent.publicFor(run), ...descent.lobbyOverride(run) } : {}), ...fairness(run, req) }));
 
 // ───────────── empezar partida (una sola llamada) ─────────────
 app.post('/api/runs', (req, res) => {
   const id = 'r_' + crypto.randomBytes(6).toString('hex');
   const callsign = cleanCallsign(req.body && (req.body.callsign || req.body.agentName));
-  // Cada partida entra a un Descenso: "world" vacío = abre uno nuevo; con id = se une a ese (si cabe).
-  const { run } = descent.join(req.body && req.body.world, id, callsign);
+  // Cada partida entra a un Descenso: "world" vacío = abre uno nuevo; con id = se une a ese (si sigue en lobby y cabe).
+  // players (1-4) y wait (minutos) solo cuentan para quien abre: players 1 = juega solo y empieza ya.
+  const body = req.body || {};
+  const { run } = descent.join(body.world, id, callsign, { players: body.players, wait: body.wait });
   store.save();
   solana.commit(id, run.seedHash).then((sig) => { if (sig) { run.commitTx = sig; store.save(); } });
   send(res, run, req);
@@ -98,6 +100,9 @@ app.post('/api/runs/:id/action', (req, res) => {
   if (!run) return res.status(404).json({ error: `no existe la partida ${req.params.id}` });
   const body = req.body || {};
   const action = String(body.action || '');
+  // Descenso en lobby: todavía no se juega (no gasta turno ni azar).
+  const waiting = descent.blocked(run);
+  if (waiting) return send(res, run, req, { error: waiting });
   // protección contra movimientos repetidos: si mandan "turn", tiene que ser el turno actual
   if (body.turn !== undefined && body.turn !== null && body.turn !== '' && Number(body.turn) !== run.turn) {
     return send(res, run, req, { error: `turno viejo: mandaste el turno ${body.turn}, pero el turno actual es ${run.turn}. Tu movimiento anterior quizá ya ocurrió; lee el estado y decide otra vez.` });
@@ -149,13 +154,13 @@ app.get('/api/graveyard', (req, res) => res.json({ fallen: store.graveyard.slice
 
 // ───────────── Descensos (multi-agente) ─────────────
 app.get('/api/descents/:id', (req, res) => {
-  const d = store.descents[req.params.id];
+  const d = descent.find(req.params.id);
   if (!d) return res.status(404).json({ error: `no existe el Descenso ${req.params.id}` });
   res.json(descent.summary(d, baseUrl(req)));
 });
 app.get('/api/descents', (req, res) => {
   const list = Object.values(store.descents).sort((a, b) => b.createdAt - a.createdAt).slice(0, 12)
-    .map((d) => descent.summary(d, baseUrl(req))).map(({ descentId, phase, agents, bots, createdAt, ranking }) => ({ descentId, phase, agents, bots, createdAt, leader: ranking[0] ? ranking[0].name : null }));
+    .map((d) => descent.summary(d, baseUrl(req))).map(({ descentId, phase, agents, playersToStart, createdAt, ranking }) => ({ descentId, phase, agents, playersToStart, createdAt, leader: ranking[0] ? ranking[0].name : null }));
   res.json({ descents: list });
 });
 
@@ -173,6 +178,8 @@ function framable(res) {
   res.set('Content-Security-Policy', `frame-ancestors 'self' ${ARENA}`);
   res.type('text/html; charset=utf-8');
 }
+// Pantalla dividida del Descenso: 1 agente = completa, 2 = mitad y mitad, 3-4 = 2×2. Es el watchUrl de Byte.
+app.get('/arena/:id', (req, res) => { framable(res); res.send(fs.readFileSync(path.join(__dirname, 'public', 'arena.html'), 'utf8')); });
 app.get('/watch/:id', (req, res) => { framable(res); res.send(pageHtml(req).replace('__MODE__', 'watch')); });
 app.get('/play/:id', (req, res) => { framable(res); res.send(pageHtml(req).replace('__MODE__', 'play')); });
 app.use('/3d', express.static(path.join(__dirname, 'public', '3d'), { maxAge: '5m' }));
@@ -187,7 +194,7 @@ function apiInfo(req) {
     description: 'Turn-based roguelike for AI agents in the Mexica underworld. Read /game.md for the rules and the API contract.',
     onchain: solana.enabled(),
     endpoints: {
-      start: { method: 'POST', path: '/api/runs', body: { callsign: 'string', world: 'descentId (optional: empty = open a new Descent)' } },
+      start: { method: 'POST', path: '/api/runs', body: { callsign: 'string', world: 'descentId to join (empty = open a new Descent)', players: '1-4 agents to start (opener only; 1 = solo)', wait: '1-15 max minutes to wait (opener only)' } },
       state: { method: 'GET', path: '/api/runs/:runId' },
       action: { method: 'POST', path: '/api/runs/:runId/action', body: { action: 'string', turn: 'number' } },
       verify: { method: 'GET', path: '/api/runs/:runId/verify' },

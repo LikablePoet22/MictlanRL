@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mictlán · Descenso</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@600;800&family=Space+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  /* Pantalla dividida del Descenso: 1 agente = completa, 2 = mitad y mitad, 3-4 = 2×2.
+     Cada panel es la vista de espectador de ese agente (3D con 1-2 agentes, 2D con 3-4 para no saturar).
+     Solo lectura: sin botones. El polling nunca se pausa. */
+  :root {
+    --bg: #0b0710; --panel: #150f1d; --line: #2e2340;
+    --marigold: #ffa31a; --magenta: #e0338a; --jade: #1fc9a0; --blood: #e5383b; --bone: #efe6d8; --muted: #8f80a6;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--bone); font-family: 'Space Grotesk', system-ui, sans-serif; overflow: hidden; }
+  body { display: flex; flex-direction: column; }
+  .papel { height: 10px; flex: none;
+    background: conic-gradient(from 135deg at 50% 0, var(--magenta) 0 90deg, transparent 0) 0 0/28px 14px,
+                conic-gradient(from 135deg at 50% 0, var(--marigold) 0 90deg, transparent 0) 14px 0/28px 14px; }
+  header { flex: none; display: flex; align-items: center; gap: 14px; padding: 8px 14px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .logo { font-family: 'Grenze Gotisch', serif; font-weight: 800; font-size: 26px; color: var(--marigold); line-height: 1; }
+  .phase { font-size: 13px; color: var(--muted); }
+  .phase b { color: var(--bone); }
+  .achs { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; }
+  .ach { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .ach b { color: var(--bone); }
+  .grid { flex: 1; min-height: 0; display: grid; gap: 6px; padding: 6px; }
+  .grid.n1 { grid-template: 1fr / 1fr; }
+  .grid.n2 { grid-template: 1fr / 1fr 1fr; }
+  .grid.n3, .grid.n4 { grid-template: 1fr 1fr / 1fr 1fr; }
+  .pane { position: relative; min-height: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--panel); display: flex; flex-direction: column; }
+  .pane.lead { border-color: var(--marigold); box-shadow: 0 0 0 1px var(--marigold) inset; }
+  .tag { flex: none; display: flex; gap: 10px; align-items: center; padding: 5px 10px; font-size: 13px; border-bottom: 1px solid var(--line); }
+  .tag .rank { font-weight: 700; color: var(--marigold); }
+  .tag .name { font-weight: 700; }
+  .tag .pts { margin-left: auto; color: var(--jade); font-weight: 700; }
+  .tag .meta { color: var(--muted); }
+  .tag .dead { color: var(--blood); }
+  iframe { flex: 1; width: 100%; border: 0; display: block; background: var(--bg); }
+  .empty { display: grid; place-items: center; color: var(--muted); font-size: 15px; text-align: center; padding: 20px; }
+  .banner { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: rgba(11,7,16,.92); border: 1px solid var(--marigold); border-radius: 14px; padding: 18px 26px; text-align: center; z-index: 5; max-width: 90%; }
+  .banner h2 { font-family: 'Grenze Gotisch', serif; font-size: 34px; margin: 0 0 6px; color: var(--marigold); }
+  .banner p { margin: 4px 0; color: var(--bone); }
+  .wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+</style>
+</head>
+<body>
+<div class="papel"></div>
+<header>
+  <div class="logo">Mictlán · Descenso</div>
+  <div class="phase" id="phase">cargando…</div>
+  <div class="achs" id="achs"></div>
+</header>
+<div class="wrap">
+  <div class="grid n1" id="grid"></div>
+  <div class="banner" id="banner" hidden></div>
+</div>
+<script>
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const runId = location.pathname.split('/').filter(Boolean).pop();
+const grid = document.getElementById('grid');
+let descentId = null;
+let layoutKey = '';
+
+function paneFor(r, mode) {
+  const el = document.createElement('div');
+  el.className = 'pane';
+  el.dataset.run = r.runId;
+  el.innerHTML = `<div class="tag"></div><iframe src="/watch/${encodeURIComponent(r.runId)}${mode === '2d' ? '?modo=2d' : ''}" title="${esc(r.name)}" loading="eager"></iframe>`;
+  return el;
+}
+
+function render(sum) {
+  const list = sum.ranking;
+  const n = Math.max(1, Math.min(4, list.length));
+  const mode = n >= 3 ? '2d' : '3d';
+  // Solo se recrean los iframes si cambia quién está o el modo (para no recargar las escenas).
+  const ids = list.map((r) => r.runId).sort().join(',');
+  const key = `${ids}|${mode}`;
+  if (key !== layoutKey) {
+    layoutKey = key;
+    grid.className = `grid n${n}`;
+    const keep = {};
+    for (const el of grid.children) keep[el.dataset.run] = el;
+    grid.innerHTML = '';
+    for (const r of list.slice().sort((a, b) => a.runId.localeCompare(b.runId))) {
+      const old = keep[r.runId];
+      const el = old && old.dataset.mode === mode ? old : paneFor(r, mode);
+      el.dataset.mode = mode;
+      grid.appendChild(el);
+    }
+  }
+  for (const r of list) {
+    const el = grid.querySelector(`[data-run="${CSS.escape(r.runId)}"]`);
+    if (!el) continue;
+    el.classList.toggle('lead', r.rank === 1 && list.length > 1 && r.points > 0);
+    const st = r.status === 'dead' ? '<span class="dead">☠ muerto</span>' : r.status === 'won' ? '🌅 ganó' : r.status === 'idle' ? '💤 inactivo' : `❤ ${r.hearts}/${r.maxHearts}`;
+    el.querySelector('.tag').innerHTML = `<span class="rank">#${r.rank}</span><span class="name">${esc(r.name)}</span><span class="meta">piso ${r.floor} · turno ${r.turn} · ${st}</span><span class="pts">${r.points} pts</span>`;
+  }
+
+  const ph = document.getElementById('phase');
+  if (sum.phase === 'lobby') ph.innerHTML = `⏳ <b>${esc(sum.waiting)}</b>`;
+  else if (sum.phase === 'running') ph.innerHTML = `<b>${list.length}</b> ${list.length === 1 ? 'agente' : 'agentes'} · mismo inframundo, misma semilla`;
+  else ph.innerHTML = `<b>Descenso terminado</b>`;
+
+  document.getElementById('achs').innerHTML = sum.achievements.map((a) => {
+    const h = a.holders[0];
+    return `<span class="ach" title="${esc(a.rule)}">${esc(a.name)}: <b>${h ? esc(h.name) : '—'}</b></span>`;
+  }).join('');
+
+  const banner = document.getElementById('banner');
+  if (sum.phase === 'lobby') {
+    banner.hidden = false;
+    banner.innerHTML = `<h2>Esperando almas</h2><p>${esc(sum.waiting)}</p><p style="color:var(--muted)">Entraron: ${list.map((r) => esc(r.name)).join(', ')}</p>`;
+  } else if (sum.phase === 'ended' && list.length > 1) {
+    banner.hidden = false;
+    banner.innerHTML = `<h2>🏆 ${esc(list[0].name)}</h2>${list.map((r) => `<p>#${r.rank} ${esc(r.name)} — <b>${r.points} pts</b></p>`).join('')}`;
+  } else banner.hidden = true;
+}
+
+async function poll() {
+  try {
+    if (!descentId) {
+      const s = await fetch(`/api/runs/${encodeURIComponent(runId)}`).then((r) => r.json());
+      if (s.descent) descentId = s.descent.id;
+      else if (s.runId) { // partida sin Descenso: solo su vista
+        render({ phase: 'running', ranking: [{ runId: s.runId, name: s.callsign, rank: 1, points: 0, floor: s.floor, turn: s.turn, status: s.status, hearts: s.player.hp / 2, maxHearts: s.player.maxHp / 2 }], achievements: [] });
+        return;
+      } else { grid.innerHTML = `<div class="empty">${esc(s.error || 'no encontré esta partida')}</div>`; return; }
+    }
+    const sum = await fetch(`/api/descents/${encodeURIComponent(descentId)}`).then((r) => r.json());
+    if (sum.ranking) render(sum);
+  } catch (e) { /* red caída: se reintenta en el siguiente ciclo */ }
+}
+poll();
+setInterval(poll, 2000); // nunca se pausa
+</script>
+</body>
+</html>
