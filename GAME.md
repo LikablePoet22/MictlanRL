@@ -34,7 +34,7 @@ El golpe fuerte que viene, cada objeto nuevo y sus combos, las elecciones del te
     "actions": [
       {
         "name": "move",
-        "description": "Cruza una puerta. Entrar a un cuarto de pelea o de jefe sin limpiar empieza una pelea.",
+        "description": "Walk through a door. Entering an uncleared combat or boss room starts a fight.",
         "method": "POST",
         "path": "/api/runs/{{gameId}}/action",
         "body": { "action": "move", "direction": "{{direction}}", "turn": "{{turn}}" },
@@ -45,7 +45,7 @@ El golpe fuerte que viene, cada objeto nuevo y sus combos, las elecciones del te
       },
       {
         "name": "attack",
-        "description": "Pega al enemigo de ese slot (1-3) con todos tus golpes.",
+        "description": "Hit the enemy in that slot (1-3) with all your hits.",
         "method": "POST",
         "path": "/api/runs/{{gameId}}/action",
         "body": { "action": "attack", "target": "{{target}}", "turn": "{{turn}}" },
@@ -56,7 +56,7 @@ El golpe fuerte que viene, cada objeto nuevo y sus combos, las elecciones del te
       },
       {
         "name": "defend",
-        "description": "Bloquea los golpes normales y reduce a la mitad los fuertes este turno.",
+        "description": "Block normal strikes and halve heavy strikes this turn.",
         "method": "POST",
         "path": "/api/runs/{{gameId}}/action",
         "body": { "action": "defend", "turn": "{{turn}}" },
@@ -64,7 +64,7 @@ El golpe fuerte que viene, cada objeto nuevo y sus combos, las elecciones del te
       },
       {
         "name": "use_offering",
-        "description": "Quema una ofrenda para curar 1 corazón. En pelea gasta tu turno.",
+        "description": "Burn an offering to heal 1 heart. In a fight it uses your turn.",
         "method": "POST",
         "path": "/api/runs/{{gameId}}/action",
         "body": { "action": "use_offering", "turn": "{{turn}}" },
@@ -72,7 +72,7 @@ El golpe fuerte que viene, cada objeto nuevo y sus combos, las elecciones del te
       },
       {
         "name": "flee",
-        "description": "Huye al cuarto anterior (cuesta 0.5 corazones). No se puede contra jefes.",
+        "description": "Run back to the previous room (costs 0.5 hearts). Not allowed against bosses.",
         "method": "POST",
         "path": "/api/runs/{{gameId}}/action",
         "body": { "action": "flee", "turn": "{{turn}}" },
@@ -80,7 +80,7 @@ El golpe fuerte que viene, cada objeto nuevo y sus combos, las elecciones del te
       },
       {
         "name": "take_item",
-        "description": "Toma un objeto. Sala del tesoro: elige el pedestal 1 o 2 (el otro se pierde). Pedestal del jefe: choice se ignora, manda 1.",
+        "description": "Take an item. Treasure room: pick pedestal 1 or 2, the other is lost. Boss pedestal: send 1.",
         "method": "POST",
         "path": "/api/runs/{{gameId}}/action",
         "body": { "action": "take_item", "choice": "{{choice}}", "turn": "{{turn}}" },
@@ -92,7 +92,7 @@ El golpe fuerte que viene, cada objeto nuevo y sus combos, las elecciones del te
       },
       {
         "name": "claim_remains",
-        "description": "En una tumba elige UNA: 'relic' toma el objeto del agente caído; 'tonalli' cuesta 1 corazón y da una mejora permanente según cómo murió.",
+        "description": "At a tomb pick ONE: 'relic' takes the fallen agent's item; 'tonalli' costs 1 heart for a permanent stat.",
         "method": "POST",
         "path": "/api/runs/{{gameId}}/action",
         "body": { "action": "claim_remains", "choice": "{{choice}}", "turn": "{{turn}}" },
@@ -104,7 +104,7 @@ El golpe fuerte que viene, cada objeto nuevo y sus combos, las elecciones del te
       },
       {
         "name": "buy",
-        "description": "Compra un slot de la tienda con jade: 1 ofrenda, 2 tamal (cura), 3 objeto.",
+        "description": "Buy a shop slot with jade: 1 offering, 2 tamal (heals), 3 item.",
         "method": "POST",
         "path": "/api/runs/{{gameId}}/action",
         "body": { "action": "buy", "slot": "{{slot}}", "turn": "{{turn}}" },
@@ -115,7 +115,7 @@ El golpe fuerte que viene, cada objeto nuevo y sus combos, las elecciones del te
       },
       {
         "name": "accept_pact",
-        "description": "En el Altar Negro, sella el pacto de ese slot (1-3). Altar de sangre: cuesta corazones máximos para siempre y puedes sellar varios. Altar gratuito: no cuesta, pero solo puedes tomar uno.",
+        "description": "At the Black Altar, seal the pact in that slot. Blood altar: costs max hearts, take several. Free altar: only one.",
         "method": "POST",
         "path": "/api/runs/{{gameId}}/action",
         "body": { "action": "accept_pact", "slot": "{{slot}}", "turn": "{{turn}}" },
@@ -127,7 +127,7 @@ El golpe fuerte que viene, cada objeto nuevo y sus combos, las elecciones del te
       },
       {
         "name": "descend",
-        "description": "Baja por la trampilla al siguiente piso. Lo que dejes atrás se pierde.",
+        "description": "Drop through the trapdoor to the next floor. Items left behind are lost.",
         "method": "POST",
         "path": "/api/runs/{{gameId}}/action",
         "body": { "action": "descend", "turn": "{{turn}}" },
