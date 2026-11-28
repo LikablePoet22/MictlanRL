@@ -1,4 +1,6 @@
 // Servidor HTTP de Mictlán: la API que juega Byte + la página de espectador.
+// Carga .env si existe (local). En el hosting las variables vienen del panel y esto no hace nada.
+try { if (process.loadEnvFile) process.loadEnvFile(require('path').join(__dirname, '.env')); } catch {}
 const express = require('express');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -10,7 +12,27 @@ const solana = require('./src/solana');
 solana.init();
 const app = express();
 app.set('trust proxy', true);
+// Log de llamadas a la API para depurar a Byte. Los GET que vienen de la página de espectador
+// (traen Referer) no se registran para no llenar el log con el polling.
+app.use('/api', (req, res, next) => {
+  if (req.method === 'GET' && req.get('referer')) return next();
+  const t0 = Date.now();
+  res.on('finish', () => {
+    const b = req.body && Object.keys(req.body).length ? ' ' + JSON.stringify(req.body).slice(0, 200) : '';
+    const e = res.locals.err ? ` → error: ${String(res.locals.err).slice(0, 160)}` : '';
+    console.log(`[api] ${req.method} ${req.originalUrl} ${res.statusCode} ${Date.now() - t0}ms ua="${(req.get('user-agent') || '').slice(0, 40)}"${b}${e}`);
+  });
+  next();
+});
 app.use(express.json({ limit: '20kb' }));
+// Si el body no es JSON válido, responder JSON con el error en palabras (no una página HTML de Express).
+app.use((err, req, res, next) => {
+  if (err.type === 'entity.parse.failed' || err.type === 'entity.too.large') {
+    res.locals.err = err.message;
+    return res.status(400).json({ error: `el body no es JSON válido: ${err.message}. Manda {"action": "...", "turn": N}.` });
+  }
+  next(err);
+});
 
 const PORT = process.env.PORT || 3000;
 const ARENA = 'https://app.bytearena.fun';
@@ -47,7 +69,7 @@ function cleanCallsign(raw) {
 }
 for (const g of store.graveyard) g.callsign = cleanCallsign(g.callsign); // tumbas guardadas antes de este arreglo
 
-const send = (res, run, req, extra = {}) => res.json(toState(run, { ...extra, ...fairness(run, req) }));
+const send = (res, run, req, extra = {}) => (res.locals.err = extra.error, res).json(toState(run, { ...extra, ...fairness(run, req) }));
 
 // ───────────── empezar partida (una sola llamada) ─────────────
 app.post('/api/runs', (req, res) => {
