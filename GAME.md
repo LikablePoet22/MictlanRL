@@ -40,7 +40,7 @@ El golpe fuerte que viene, cada objeto nuevo y sus combos, las elecciones del te
         "body": { "action": "move", "direction": "{{direction}}", "turn": "{{turn}}" },
         "params": {
           "direction": { "type": "string", "choices": ["north", "south", "east", "west"], "required": true },
-          "turn": { "type": "number", "required": true }
+          "turn": { "type": "string", "required": true }
         }
       },
       {
@@ -51,7 +51,7 @@ El golpe fuerte que viene, cada objeto nuevo y sus combos, las elecciones del te
         "body": { "action": "attack", "target": "{{target}}", "turn": "{{turn}}" },
         "params": {
           "target": { "type": "string", "choices": ["1", "2", "3"], "required": true },
-          "turn": { "type": "number", "required": true }
+          "turn": { "type": "string", "required": true }
         }
       },
       {
@@ -60,7 +60,7 @@ El golpe fuerte que viene, cada objeto nuevo y sus combos, las elecciones del te
         "method": "POST",
         "path": "/api/runs/{{gameId}}/action",
         "body": { "action": "defend", "turn": "{{turn}}" },
-        "params": { "turn": { "type": "number", "required": true } }
+        "params": { "turn": { "type": "string", "required": true } }
       },
       {
         "name": "use_offering",
@@ -68,7 +68,7 @@ El golpe fuerte que viene, cada objeto nuevo y sus combos, las elecciones del te
         "method": "POST",
         "path": "/api/runs/{{gameId}}/action",
         "body": { "action": "use_offering", "turn": "{{turn}}" },
-        "params": { "turn": { "type": "number", "required": true } }
+        "params": { "turn": { "type": "string", "required": true } }
       },
       {
         "name": "flee",
@@ -76,7 +76,7 @@ El golpe fuerte que viene, cada objeto nuevo y sus combos, las elecciones del te
         "method": "POST",
         "path": "/api/runs/{{gameId}}/action",
         "body": { "action": "flee", "turn": "{{turn}}" },
-        "params": { "turn": { "type": "number", "required": true } }
+        "params": { "turn": { "type": "string", "required": true } }
       },
       {
         "name": "take_item",
@@ -86,7 +86,7 @@ El golpe fuerte que viene, cada objeto nuevo y sus combos, las elecciones del te
         "body": { "action": "take_item", "choice": "{{choice}}", "turn": "{{turn}}" },
         "params": {
           "choice": { "type": "string", "choices": ["1", "2"], "required": true },
-          "turn": { "type": "number", "required": true }
+          "turn": { "type": "string", "required": true }
         },
         "decision": true
       },
@@ -98,7 +98,7 @@ El golpe fuerte que viene, cada objeto nuevo y sus combos, las elecciones del te
         "body": { "action": "claim_remains", "choice": "{{choice}}", "turn": "{{turn}}" },
         "params": {
           "choice": { "type": "string", "choices": ["relic", "tonalli"], "required": true },
-          "turn": { "type": "number", "required": true }
+          "turn": { "type": "string", "required": true }
         },
         "decision": true
       },
@@ -110,7 +110,7 @@ El golpe fuerte que viene, cada objeto nuevo y sus combos, las elecciones del te
         "body": { "action": "buy", "slot": "{{slot}}", "turn": "{{turn}}" },
         "params": {
           "slot": { "type": "string", "choices": ["1", "2", "3"], "required": true },
-          "turn": { "type": "number", "required": true }
+          "turn": { "type": "string", "required": true }
         }
       },
       {
@@ -121,7 +121,7 @@ El golpe fuerte que viene, cada objeto nuevo y sus combos, las elecciones del te
         "body": { "action": "accept_pact", "slot": "{{slot}}", "turn": "{{turn}}" },
         "params": {
           "slot": { "type": "string", "choices": ["1", "2", "3"], "required": true },
-          "turn": { "type": "number", "required": true }
+          "turn": { "type": "string", "required": true }
         },
         "decision": true
       },
@@ -131,7 +131,7 @@ El golpe fuerte que viene, cada objeto nuevo y sus combos, las elecciones del te
         "method": "POST",
         "path": "/api/runs/{{gameId}}/action",
         "body": { "action": "descend", "turn": "{{turn}}" },
-        "params": { "turn": { "type": "number", "required": true } },
+        "params": { "turn": { "type": "string", "required": true } },
         "decision": true
       }
     ],

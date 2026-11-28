@@ -39,13 +39,21 @@ function fairness(run, req) {
     },
   };
 }
+// Nombres limpios: sin caracteres de control (llegan al estado, la bitácora y las tumbas de otros),
+// espacios colapsados y máximo 40 caracteres reales (sin partir un emoji a la mitad).
+function cleanCallsign(raw) {
+  const s = String(raw ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim();
+  return Array.from(s).slice(0, 40).join('') || 'byte';
+}
+for (const g of store.graveyard) g.callsign = cleanCallsign(g.callsign); // tumbas guardadas antes de este arreglo
+
 const send = (res, run, req, extra = {}) => res.json(toState(run, { ...extra, ...fairness(run, req) }));
 
 // ───────────── empezar partida (una sola llamada) ─────────────
 app.post('/api/runs', (req, res) => {
   const id = 'r_' + crypto.randomBytes(6).toString('hex');
   const seed = crypto.randomBytes(32).toString('hex');
-  const callsign = String((req.body && (req.body.callsign || req.body.agentName)) || 'byte').slice(0, 40);
+  const callsign = cleanCallsign(req.body && (req.body.callsign || req.body.agentName));
   const run = createRun({ id, callsign, seed, graveyard: store.graveyard });
   run.createdAt = Date.now();
   store.runs[id] = run;
@@ -175,7 +183,7 @@ app.listen(PORT, async () => {
   if (solana.enabled() && store.graveyard.length === 0) {
     try {
       const g = await solana.readGraveyardFromChain();
-      if (g.length) { store.graveyard.push(...g); store.save(); console.log(`[solana] cementerio recuperado de la cadena: ${g.length} agentes`); }
+      if (g.length) { g.forEach((x) => { x.callsign = cleanCallsign(x.callsign); }); store.graveyard.push(...g); store.save(); console.log(`[solana] cementerio recuperado de la cadena: ${g.length} agentes`); }
     } catch (e) { console.error('[solana] no se pudo leer el cementerio:', e.message); }
   }
 });
