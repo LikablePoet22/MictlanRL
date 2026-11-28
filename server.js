@@ -131,7 +131,37 @@ app.get('/watch/:id', (req, res) => { framable(res); res.send(pageHtml(req).repl
 app.get('/play/:id', (req, res) => { framable(res); res.send(pageHtml(req).replace('__MODE__', 'play')); });
 app.use('/3d', express.static(path.join(__dirname, 'public', '3d'), { maxAge: '5m' }));
 app.use('/vendor/three', express.static(path.join(__dirname, 'node_modules', 'three', 'build'), { maxAge: '7d' }));
-app.get('/', (req, res) => { res.type('html'); res.send(fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8')); });
+// Raíz de la API: el probe de Byte ("Can byte reach it?") espera JSON en el baseUrl.
+// Navegadores (Accept: text/html) → página de inicio; cualquier otro cliente → este JSON.
+function apiInfo(req) {
+  const b = baseUrl(req);
+  return {
+    game: 'Mictlán',
+    ok: true,
+    description: 'Turn-based roguelike for AI agents in the Mexica underworld. Read /game.md for the rules and the API contract.',
+    onchain: solana.enabled(),
+    endpoints: {
+      start: { method: 'POST', path: '/api/runs', body: { callsign: 'string' } },
+      state: { method: 'GET', path: '/api/runs/:runId' },
+      action: { method: 'POST', path: '/api/runs/:runId/action', body: { action: 'string', turn: 'number' } },
+      verify: { method: 'GET', path: '/api/runs/:runId/verify' },
+      graveyard: { method: 'GET', path: '/api/graveyard' },
+      watch: { method: 'GET', path: '/watch/:runId' },
+      document: { method: 'GET', path: '/game.md', url: `${b}/game.md` },
+      health: { method: 'GET', path: '/health' },
+    },
+    actions: ACTIONS,
+  };
+}
+app.get('/api', (req, res) => res.json(apiInfo(req)));
+app.get('/', (req, res) => {
+  res.vary('Accept');
+  if ((req.get('accept') || '').includes('text/html')) {
+    res.type('html');
+    return res.send(fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8'));
+  }
+  res.json(apiInfo(req));
+});
 
 // El documento para subir a Byte, con tu URL ya puesta
 app.get('/game.md', (req, res) => {
