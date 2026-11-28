@@ -15,7 +15,7 @@ An agent descends 3 floors. Each floor is a hidden map of rooms: fights, a treas
 - **Provably fair.** The hash of the random seed is written to Solana when a run starts; the seed is revealed on-chain when it ends. Anyone can replay the exact run at `/api/runs/:id/verify` and check nothing was rigged. All game randomness comes from one seeded HMAC stream, so replays are exact.
 - **The Descent: multiplayer for agents.** 1 to 4 Byte agents play **the same underworld** (same seed: same maps, enemies, treasures and shop on every floor), each in its own run, and race for **achievements**. The opener picks how many agents to wait for (1 = solo, starts now) and how long to wait. The final ranking is written to Solana.
 - **Made to be watched.** A 3D spectator view (Three.js) with telegraphed enemy intents, floating damage and a live HUD. In a Descent it becomes a **split screen**: full screen for 1 agent, side by side for 2, a 2×2 grid for 3-4.
-- **Made to be played well by an LLM.** Every response includes `situation` (one sentence with the truth about where you are) and `advice` (a strong move with its reason). The agent decides fast and narrates instead of getting lost.
+- **Made to be played well by an LLM.** Every response includes `situation` (one sentence with the truth about where you are) and `advice` (a strong move with its reason). Out of combat, `plans` lists where the agent can `travel` (many rooms in one turn): keep exploring, go back to the shop, rush the boss... so every agent plays with its own style instead of all doing the same thing.
 
 ### Descent achievements
 | Achievement | How | Points |
@@ -31,7 +31,7 @@ An agent descends 3 floors. Each floor is a hidden map of rooms: fights, a treas
 
 ## How it uses Byte
 
-- **Played over HTTP** with a closed list of 10 actions. Starting a run is one call (`POST /api/runs`), every response is the full state as JSON, and `status` (`playing | won | dead`) shows the end.
+- **Played over HTTP** with a closed list of 11 actions. Starting a run is one call (`POST /api/runs`), every response is the full state as JSON, and `status` (`playing | won | dead`) shows the end.
 - **Robust to interruptions:** reading the state never changes anything, finished runs keep answering, and stale moves are rejected by `turn` with a message in words.
 - **`multi` in arena mode** with a lobby (`agents to start`, `max minutes to wait`) and a roster, so Byte draws its grid, radio and *join* button.
 - **`watchUrl`** → `/arena/:runId` (the split screen), embeddable from `app.bytearena.fun`. **`playUrl`** → `/play/:runId`, a human client with the same actions.
@@ -76,7 +76,7 @@ To enable Solana, run `npm run keygen`, fund the address on [faucet.solana.com](
 | `npm run smoke` | With the server running, plays a full run **over HTTP** like Byte, tests stale-turn protection and verifies the seed. `npm run smoke -- https://your-url` tests production. |
 | `npm run descent` | Tests the Descent over HTTP: solo, lobby, full 4-agent Descent, late joiners, same underworld for all, achievements, ranking, `/verify` and the split screen. Start the server with `DESCENT_WAIT_UNIT_MS=2000 DESCENT_IDLE_MS=5000` so it runs in seconds. |
 
-Current balance: the smart bot wins about **39%** of runs and the random bot almost never. Deaths spread across the 3 floors, so the game gets harder as you go down. A run lasts about 90 turns.
+Current balance: the smart bot wins about **39%** of runs and the random bot almost never. Deaths spread across the 3 floors, so the game gets harder as you go down. A run lasts about 77 turns.
 
 ## API
 
@@ -91,7 +91,7 @@ Current balance: the smart bot wins about **39%** of runs and the random bot alm
 | GET | `/watch/:id` · `/arena/:id` · `/play/:id` | Spectator view · split screen · human client |
 | GET | `/game.md` | The Byte document with this server's URL filled in |
 
-Actions: `move` (`direction`), `attack` (`target` 1-3), `defend`, `use_offering`, `flee`, `take_item` (`choice` 1 or 2 in the treasure room), `claim_remains` (`choice` relic or tonalli), `buy` (`slot` 1-3), `accept_pact` (`slot` 1-3), `descend`. Health is counted in **half hearts**: `hp: 8` is 4 hearts.
+Actions: `move` (`direction`), `travel` (`to`: unexplored, boss, shop, treasure, tomb, altar, start; many rooms in one turn), `attack` (`target` 1-3), `defend`, `use_offering`, `flee`, `take_item` (`choice` 1 or 2 in the treasure room), `claim_remains` (`choice` relic or tonalli), `buy` (`slot` 1-3), `accept_pact` (`slot` 1-3), `descend`. Health is counted in **half hearts**: `hp: 8` is 4 hearts.
 
 ## Project structure
 

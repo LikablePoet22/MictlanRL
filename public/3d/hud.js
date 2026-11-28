@@ -60,7 +60,7 @@ export function render(s, o = {}) {
   $('floorname').innerHTML = `Floor ${s.floor}/${s.floorsTotal} · <b>${esc(s.floorName)}</b>`;
   $('chips').innerHTML = `<div class="chip">agent <b>${esc(s.callsign)}</b></div><div class="chip">turn <b>${s.turn}</b></div><div class="chip">kills <b>${s.stats.kills}</b></div><div class="chip">score <b>${s.score}</b></div>`;
   $('map').innerHTML = `<h3>Map</h3>${mapHtml(s.map)}<div class="legend">${s.map.roomsVisited}/${s.map.roomsOnFloor} · ${s.map.bossRoomKnown ? '💀 boss found' : 'boss not found'}</div>`;
-  $('log').innerHTML = `${roomItemsHtml(s)}<h3>What happens</h3>${s.lastEvents.slice().reverse().map((e) => `<div class="ev">${esc(e.replace(/^\[t\d+\]\s*/, ''))}</div>`).join('')}`;
+  $('log').innerHTML = `${roomItemsHtml(s)}<h3>What happens</h3>${s.lastEvents.slice(-3).reverse().map((e) => `<div class="ev">${esc(e.replace(/^\[t\d+\]\s*/, ''))}</div>`).join('')}`;
   const boss = s.combat && s.combat.enemies.some((e) => e.boss);
   $('title').innerHTML = `<span class="t">${s.combat ? (boss ? 'BOSS!' : 'Fight!') : TITLE[s.room.type] || ''}</span>${s.combat ? `<span class="s">incoming damage if it doesn't defend: ${s.combat.incomingHeartsIfYouDontDefend} ❤</span>` : ''}`;
   const p = s.player;
@@ -88,6 +88,7 @@ export function controls(s, act, err) {
   const btns = [];
   for (const a of s.availableActions) {
     if (a.direction) a.direction.forEach((d) => btns.push([L[d], 'move', { direction: d }]));
+    else if (a.action === 'travel') a.to.forEach((t) => btns.push([`${{ unexplored: '🧭 explore', boss: '💀 to the boss', shop: '💰 to the shop', treasure: '👑 to the treasure', tomb: '🪦 to the tomb', altar: '🌑 to the altar', start: '🏠 to the entrance' }[t] || t} ⏩`, 'travel', { to: t }]));
     else if (a.target) a.target.forEach((t) => { const e = s.combat.enemies.find((x) => x.slot === t); btns.push([`🗡️ ${e ? e.name : t}`, 'attack', { target: t }]); });
     else if (a.action === 'accept_pact') a.slot.forEach((t) => { const p = s.room.contents.altar.pacts.find((x) => x.slot === t); btns.push([`🩸 ${p.item.emoji} ${p.item.name}${p.costMaxHearts ? ` (−${p.costMaxHearts}❤)` : ' (free)'}`, 'accept_pact', { slot: t }]); });
     else if (a.action === 'buy') a.slot.forEach((t) => btns.push([`💰 buy ${t}`, 'buy', { slot: t }]));
