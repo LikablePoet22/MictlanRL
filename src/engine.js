@@ -653,6 +653,7 @@ function applyAction(run, action, args = {}) {
     case 'descend': {
       fx(run, { t: 'descend', floor: run.floor + 1 });
       run.floor++;
+      run.floorStartTurn = run.turn; // lastEvents solo muestra lo que pasó desde aquí
       generateFloor(run, run.floor);
       const f = FLOORS[run.floor - 1];
       log(run, `Caes por la trampilla. Piso ${run.floor}: ${f.name}, ${f.subtitle}.${run.floor === FLOORS_TOTAL ? ' Mictlantecuhtli espera en el fondo.' : ''}`);
@@ -778,6 +779,39 @@ function publicRoom(run, r) {
   };
 }
 
+// Eventos del piso actual (al bajar se empieza limpio, para no confundir pisos).
+function floorEvents(run) {
+  const from = run.floorStartTurn || 0;
+  return run.events.filter((e) => { const m = /^\[t(\d+)\]/.exec(e); return !m || Number(m[1]) >= from; });
+}
+
+// Una frase con la verdad sobre dónde está el agente. Solo lee el estado: no usa azar.
+const EXIT_LABEL = { start: 'la entrada', combat: 'pelea', treasure: 'TESORO', shop: 'TIENDA', grave: 'TUMBA', altar: 'ALTAR NEGRO', boss: 'JEFE' };
+function situation(run, room, exits, f) {
+  if (run.status !== 'playing') return `La partida terminó (${run.status}) en el piso ${run.floor} de ${FLOORS_TOTAL}.`;
+  const where = room.type === 'start' ? `la ENTRADA del piso ${run.floor}` : TYPE_LABEL[room.type] || room.type;
+  const parts = [`Piso ${run.floor} de ${FLOORS_TOTAL} (${f.name}). Estás DENTRO de ${where} (${room.id}).`.replace('DENTRO de el ', 'DENTRO del ')];
+  if (run.floor > 1 && run.turn === run.floorStartTurn) parts.push(`Acabas de bajar: lo anterior fue en el piso ${run.floor - 1} y ya quedó atrás.`);
+  if (run.combat) {
+    parts.push(`Estás peleando contra ${alive(run).map((e) => `${e.name} (slot ${e.slot})`).join(', ')}. Las puertas están cerradas hasta que ganes${room.type === 'boss' ? '' : ' o uses flee'}.`);
+  } else {
+    const here = [];
+    if (room.type === 'treasure') here.push(room.items.length ? `pedestales del tesoro: ${room.items.map((x, i) => `${i + 1} = ${BY_ID[x].name}`).join(', ')} (take_item)` : 'el tesoro ya está vacío');
+    if (room.bossItem) here.push(`pedestal del jefe con ${BY_ID[room.bossItem].name} (take_item 1)`);
+    if (room.trapdoor) here.push(`la trampilla al piso ${run.floor + 1} (descend)`);
+    if (room.type === 'shop') here.push('la tienda (buy)');
+    if (room.grave && !room.grave.used) here.push(`la tumba de ${room.grave.fallen.callsign} (claim_remains)`);
+    if (room.altar && !room.altar.closed && room.altar.offers.some((o) => !o.taken)) here.push('los pactos del Altar Negro (accept_pact)');
+    parts.push(here.length ? `Aquí hay: ${here.join('; ')}.` : 'Aquí no hay nada que tomar.');
+  }
+  const doors = Object.entries(exits).filter(([, x]) => x).map(([d, x]) => {
+    if (x.type === 'unexplored') return `${d} (${DIR_ES[d]}) → sin explorar`;
+    return `${d} (${DIR_ES[d]}) → ${EXIT_LABEL[x.type] || x.type}${x.visited ? (x.cleared ? ', ya visitado' : ', con enemigos') : ', sin visitar'}`;
+  });
+  parts.push(`Puertas a cuartos VECINOS (no estás en ellos): ${doors.join('; ')}.`);
+  return parts.join(' ');
+}
+
 function toState(run, extra = {}) {
   const room = curRoom(run);
   const f = FLOORS[run.floor - 1];
@@ -824,6 +858,7 @@ function toState(run, extra = {}) {
     floor: run.floor,
     floorsTotal: FLOORS_TOTAL,
     floorName: `${f.name} — ${f.subtitle}`,
+    situation: situation(run, room, exits, f),
     player: {
       hearts: hearts(run.player.hp),
       maxHearts: hearts(run.player.maxHp),
@@ -859,7 +894,7 @@ function toState(run, extra = {}) {
       routeToNearestUnexplored: route(run, (r) => !r.visited),
     },
     availableActions: availableActions(run),
-    lastEvents: run.events.slice(-8),
+    lastEvents: floorEvents(run).slice(-8),
     recentFx: run.recentFx || [],
     stats: { kills: run.stats.kills, roomsCleared: run.stats.roomsCleared, bossesKilled: run.stats.bossesKilled },
     score: run.status === 'playing' ? score(run) : run.result.score,
