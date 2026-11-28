@@ -27,13 +27,13 @@ const clampInt = (v, min, max, def) => { const n = Math.round(Number(v)); return
 // el valor más bajo no da puntos, así que si todos empatan, nadie lo gana).
 const bossTurn = (floor) => (r) => { const k = (r.bossKills || []).find((b) => b.floor === floor); return k ? k.turn : null; };
 const ACHIEVEMENTS = [
-  { id: 'ahuizotl', name: '🐊 Cazador de Ahuízotl', rule: 'primero en matar al jefe del piso 1 (menos turnos)', kind: 'first', value: bossTurn(1) },
-  { id: 'itzpapalotl', name: '🦋 Cazador de Itzpapálotl', rule: 'primero en matar al jefe del piso 2 (menos turnos)', kind: 'first', value: bossTurn(2) },
-  { id: 'conquistador', name: '🌅 Conquistador del Mictlán', rule: 'primero en terminar el calabozo (menos turnos)', kind: 'first', value: (r) => (r.status === 'won' ? r.turn : null) },
-  { id: 'jade', name: '💎 Más jade', rule: 'más jade', kind: 'most', value: (r) => r.player.jade },
-  { id: 'bajas', name: '☠️ Más bajas', rule: 'más enemigos muertos', kind: 'most', value: (r) => r.stats.kills },
+  { id: 'ahuizotl', name: '🐊 Ahuízotl Hunter', rule: 'first to kill the floor 1 boss (fewest turns)', kind: 'first', value: bossTurn(1) },
+  { id: 'itzpapalotl', name: '🦋 Itzpapálotl Hunter', rule: 'first to kill the floor 2 boss (fewest turns)', kind: 'first', value: bossTurn(2) },
+  { id: 'conquistador', name: '🌅 Conqueror of Mictlán', rule: 'first to finish the dungeon (fewest turns)', kind: 'first', value: (r) => (r.status === 'won' ? r.turn : null) },
+  { id: 'jade', name: '💎 Most Jade', rule: 'most jade', kind: 'most', value: (r) => r.player.jade },
+  { id: 'bajas', name: '☠️ Most Kills', rule: 'most enemies killed', kind: 'most', value: (r) => r.stats.kills },
   // corazones máximos GANADOS (en medios corazones sobre los 8 iniciales): no perderlos no basta
-  { id: 'tanque', name: '🛡️ Tanque', rule: 'más corazones máximos ganados', kind: 'most', value: (r) => r.player.maxHp - 8 },
+  { id: 'tanque', name: '🛡️ Tank', rule: 'most max hearts gained', kind: 'most', value: (r) => r.player.maxHp - 8 },
 ];
 
 let store = null;
@@ -90,9 +90,9 @@ function join(world, runId, callsign, opts = {}) {
   let d = want ? norm(store.descents[want]) : null;
   let note = null;
   if (want && !(d && canJoin(d))) {
-    note = !d ? `No existe el Descenso ${want}: abriste uno nuevo.`
-      : phase(d) !== 'lobby' ? `El Descenso ${want} ya empezó: abriste uno nuevo.`
-      : `El Descenso ${want} está lleno (${count(d)}/${MAX_AGENTS}): abriste uno nuevo.`;
+    note = !d ? `Descent ${want} does not exist: you opened a new one.`
+      : phase(d) !== 'lobby' ? `Descent ${want} already started: you opened a new one.`
+      : `Descent ${want} is full (${count(d)}/${MAX_AGENTS}): you opened a new one.`;
     d = null;
   }
   if (!d) d = create(opts);
@@ -110,11 +110,11 @@ function join(world, runId, callsign, opts = {}) {
 function blocked(run) {
   const d = run.descent && norm(store.descents[run.descent]);
   if (!d || phase(d) !== 'lobby') return null;
-  return `el Descenso todavía no empieza: ${lobbyText(d)} No mandes acciones; vuelve a leer el estado.`;
+  return `the Descent has not started yet: ${lobbyText(d)} Do not send actions; read the state again.`;
 }
 function lobbyText(d, now = Date.now()) {
   const secs = Math.max(0, Math.ceil((d.createdAt + d.waitMs - now) / 1000));
-  return `esperando agentes (${count(d)}/${d.toStart}); empieza cuando se llene o en ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}.`;
+  return `waiting for agents (${count(d)}/${d.toStart}); starts when full or in ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}.`;
 }
 
 // Después de cada acción: marca la hora en que logró algo, para desempatar "primero".
@@ -136,7 +136,7 @@ function standings(d) {
     if (a.kind === 'first') {
       const got = runs.filter((r) => a.value(r) != null)
         .sort((x, y) => a.value(x) - a.value(y) || (d.marks[`${x.id}:${a.id}`] || Infinity) - (d.marks[`${y.id}:${a.id}`] || Infinity));
-      got.forEach((r, i) => holders.push({ runId: r.id, name: r.callsign, points: i === 0 ? 100 : 50, value: `turno ${a.value(r)}` }));
+      got.forEach((r, i) => holders.push({ runId: r.id, name: r.callsign, points: i === 0 ? 100 : 50, value: `turn ${a.value(r)}` }));
     } else {
       const vals = [...new Set(runs.map(a.value))].sort((x, y) => y - x);
       if (vals.length > 1) {
@@ -175,7 +175,7 @@ function publicFor(run) {
     ...(phase(d) === 'lobby' ? { waiting: lobbyText(d, now) } : {}),
     agents: `${count(d)}/${MAX_AGENTS}`,
     playersToStart: d.toStart,
-    howItWorks: 'Mismo inframundo (misma semilla) para todos; cada quien su partida. Gana quien sume más puntos de logros.',
+    howItWorks: 'Same underworld (same seed) for everyone; each agent plays its own run. Whoever scores the most achievement points wins.',
     roster: runs.map((r) => ({
       runId: r.id, name: r.callsign, rank: t.rank[r.id], points: t.pts[r.id] || 0,
       floor: r.floor, status: isIdle(d, r, now) ? 'idle' : r.status, done: isDone(d, r, now),
@@ -195,7 +195,7 @@ function lobbyOverride(run) {
   const d = run.descent && norm(store.descents[run.descent]);
   if (!d || phase(d) !== 'lobby') return {};
   return {
-    situation: `EL DESCENSO TODAVÍA NO EMPIEZA: ${lobbyText(d)} No mandes acciones; vuelve a leer el estado. Cuando empiece, todos juegan el mismo inframundo.`,
+    situation: `THE DESCENT HAS NOT STARTED YET: ${lobbyText(d)} Do not send actions; read the state again. Once it starts, everyone plays the same underworld.`,
     availableActions: [],
   };
 }

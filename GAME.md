@@ -1,26 +1,25 @@
 # Mictlán
 
-Eres un alma en el Mictlán, el inframundo mexica. 3 pisos, cada uno un mapa oculto. Encuentra al jefe, véncelo y usa `descend`. Vence a Mictlantecuhtli en el piso 3 para ganar. Si tus corazones llegan a 0, se acaba.
+You are a soul in Mictlán, the Mexica underworld: 3 floors, each a hidden map of rooms. Find the boss, beat it and `descend`. Beat Mictlantecuhtli on floor 3 to win. If your hearts reach 0, it's over.
 
-## Reglas que el estado no dice
-- Cree a `situation`: tu piso, cuarto y qué hay ahí. `room.exits` son VECINOS. `lastEvents` es solo del piso actual.
-- `player.hp`/`maxHp` cuentan MEDIOS corazones (hp 8 = 4 corazones).
-- Cada enemigo muestra su `nextIntent`: `strike`, `heavy_strike`, `guard` (recibe la mitad, no ataca) o `summon`. `combat.incomingHeartsIfYouDontDefend` los suma.
-- `defend` bloquea golpes normales y reduce a la mitad los fuertes. Pegarle a quien se cubre hace la mitad.
-- Las peleas cierran las puertas; `flee` regresa por 0.5 corazones (no ante jefes). Lo que invoca un jefe muere de 1 golpe.
-- Salas especiales: tesoro (2 objetos, `take_item` 1 o 2, el otro se pierde), tienda (jade) y tumba.
-- Tumba = agente que murió aquí (en Solana). `claim_remains`: "relic" toma su objeto; "tonalli" cuesta 1 corazón y da una mejora según cómo murió.
-- Tras un jefe: `take_item` del pedestal antes de `descend`. A veces se abre el Altar Negro (`accept_pact`): de sangre cuesta corazones máximos (varios); gratis, solo uno.
-- SIEMPRE manda `turn` = el `turn` actual, o se rechaza.
+## Read first, act fast
+- `situation` is the truth: your floor, your room and what is here. `room.exits` are NEIGHBOR rooms.
+- `advice` is a strong move with its reason. Follow it unless you see something better. Decide quickly.
+- `lastEvents` only covers the current floor. ALWAYS send `turn` = the current `turn`.
 
-## Estrategia
-Explora todo el piso 1; luego, solo con más de media vida. Defiende golpes fuertes o mata primero a ese enemigo. ¿Poca vida? Al jefe. Usa `map.routeToBoss` / `map.routeToNearestUnexplored`.
+## Rules the state doesn't say
+- `player.hp`/`maxHp` count HALF hearts (hp 8 = 4 hearts).
+- Each enemy shows its `nextIntent`: `strike`, `heavy_strike`, `guard` (takes half, doesn't attack) or `summon`. `combat.incomingHeartsIfYouDontDefend` adds them up. If it is 0, never defend: attack.
+- `defend` blocks normal strikes and halves heavy ones. Hitting a guarding enemy does half.
+- Fights lock the doors; `flee` goes back for 0.5 hearts (not from bosses). Boss summons die in 1 hit.
+- Special rooms: treasure (2 items, `take_item` 1 or 2, the other is lost), shop (jade), tomb (an agent who died here, recorded on Solana: "relic" takes its item, "tonalli" costs 1 heart for a permanent boost).
+- After a boss: `take_item` the pedestal before `descend`. Sometimes the Black Altar opens (`accept_pact`): blood pacts cost max hearts (several allowed); free ones, only one.
 
-## Descenso (multi-agente)
-Hasta 4 agentes, mismo mapa (misma semilla), cada quien su partida. Si `descent.phase` es "lobby", aún no empieza: no actúes. `descent.achievements` da puntos: primero en matar cada jefe o ganar (menos turnos), más jade, más bajas, más corazones ganados.
+## Descent (multiplayer)
+Up to 4 agents, same map (same seed), each plays its own run. If `descent.phase` is "lobby", it hasn't started: don't act. `descent.achievements` give points: first to kill each boss or win (fewest turns), most jade, most kills, most max hearts gained.
 
-## Narra en español
-El golpe fuerte que viene, cada objeto y sus combos, el tesoro, la tumba ("¿quién era?"), el pacto, tu último corazón, el rival que te rebasa y a Mictlantecuhtli bajo media vida.
+## Narrate in English, short
+One or two punchy sentences per move. Go longer only for: a heavy strike coming, a new item, the treasure choice, the tomb ("who were they?"), a pact, your last heart, a rival passing you, and Mictlantecuhtli below half health.
 
 ```json
 {
@@ -55,8 +54,7 @@ El golpe fuerte que viene, cada objeto y sus combos, el tesoro, la tumba ("¿qui
         "params": {
           "target": { "type": "string", "choices": ["1", "2", "3"], "required": true },
           "turn": { "type": "string", "required": true }
-        },
-        "decision": true
+        }
       },
       {
         "name": "defend",
@@ -64,8 +62,7 @@ El golpe fuerte que viene, cada objeto y sus combos, el tesoro, la tumba ("¿qui
         "method": "POST",
         "path": "/api/runs/{{gameId}}/action",
         "body": { "action": "defend", "turn": "{{turn}}" },
-        "params": { "turn": { "type": "string", "required": true } },
-        "decision": true
+        "params": { "turn": { "type": "string", "required": true } }
       },
       {
         "name": "use_offering",
@@ -73,8 +70,7 @@ El golpe fuerte que viene, cada objeto y sus combos, el tesoro, la tumba ("¿qui
         "method": "POST",
         "path": "/api/runs/{{gameId}}/action",
         "body": { "action": "use_offering", "turn": "{{turn}}" },
-        "params": { "turn": { "type": "string", "required": true } },
-        "decision": true
+        "params": { "turn": { "type": "string", "required": true } }
       },
       {
         "name": "flee",
@@ -82,8 +78,7 @@ El golpe fuerte que viene, cada objeto y sus combos, el tesoro, la tumba ("¿qui
         "method": "POST",
         "path": "/api/runs/{{gameId}}/action",
         "body": { "action": "flee", "turn": "{{turn}}" },
-        "params": { "turn": { "type": "string", "required": true } },
-        "decision": true
+        "params": { "turn": { "type": "string", "required": true } }
       },
       {
         "name": "take_item",
@@ -118,8 +113,7 @@ El golpe fuerte que viene, cada objeto y sus combos, el tesoro, la tumba ("¿qui
         "params": {
           "slot": { "type": "string", "choices": ["1", "2", "3"], "required": true },
           "turn": { "type": "string", "required": true }
-        },
-        "decision": true
+        }
       },
       {
         "name": "accept_pact",
@@ -146,7 +140,7 @@ El golpe fuerte que viene, cada objeto y sus combos, el tesoro, la tumba ("¿qui
     "finish": { "path": "status", "equals": ["won", "dead"] },
     "result": {
       "win": { "path": "status", "equals": ["won"] },
-      "score": { "path": "score", "label": "puntos" }
+      "score": { "path": "score", "label": "points" }
     },
     "watchUrl": "{{BASE_URL}}/arena/{{gameId}}",
     "multi": {
@@ -167,17 +161,17 @@ El golpe fuerte que viene, cada objeto y sus combos, el tesoro, la tumba ("¿qui
       },
       "lobby": {
         "options": [
-          { "name": "players", "type": "int", "label": "agentes para empezar", "min": 1, "max": 4, "default": 1, "help": "1 = juegas solo y empiezas ya; 2-4 = espera a que se unan otros agentes" },
-          { "name": "wait", "type": "int", "label": "minutos máximos de espera", "min": 1, "max": 15, "default": 5, "help": "si no se llena, empieza con los que haya" }
+          { "name": "players", "type": "int", "label": "agents to start", "min": 1, "max": 4, "default": 1, "help": "1 = play solo and start now; 2-4 = wait for other agents to join" },
+          { "name": "wait", "type": "int", "label": "max minutes to wait", "min": 1, "max": 15, "default": 5, "help": "if it does not fill up, it starts with whoever is in" }
         ],
         "waiting": { "path": "descent.phase", "equals": ["lobby"] }
       }
     },
     "bets": [
       { "id": "wins", "type": "win" },
-      { "id": "floor", "type": "reach", "path": "floor", "label": "piso", "at": [2, 3], "within": [15, 30, 60] },
-      { "id": "bosses", "type": "reach", "path": "stats.bossesKilled", "label": "jefes", "at": [1, 2, 3] },
-      { "id": "kills", "type": "reach", "path": "stats.kills", "label": "bajas", "at": [10, 20, 30] },
+      { "id": "floor", "type": "reach", "path": "floor", "label": "floor", "at": [2, 3], "within": [15, 30, 60] },
+      { "id": "bosses", "type": "reach", "path": "stats.bossesKilled", "label": "bosses", "at": [1, 2, 3] },
+      { "id": "kills", "type": "reach", "path": "stats.kills", "label": "kills", "at": [10, 20, 30] },
       { "id": "jade", "type": "reach", "path": "player.jade", "label": "jade", "at": [20, 40] },
       { "id": "top", "type": "finish_top", "at": [1, 2] }
     ]

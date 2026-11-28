@@ -266,7 +266,7 @@ function fillContents(g, info, theme, animated) {
   }
   if (c.pedestal) {
     pedestal(g, [-2.2, 0, -2.2], 0x3b2d50);
-    floatingItem(g, c.pedestal.emoji, [-2.2, 1.75, -2.2], animated, { text: 'botín del jefe', color: '#ffd36a' });
+    floatingItem(g, c.pedestal.emoji, [-2.2, 1.75, -2.2], animated, { text: 'boss loot', color: '#ffd36a' });
   }
   if (c.trapdoor) {
     const h = group(g, [2.6, 0, 1.2]);
@@ -307,7 +307,7 @@ function fillContents(g, info, theme, animated) {
     if (c.tomb) {
       const n = textSprite(c.tomb.fallenAgent, { px: 48, scale: 0.28, color: '#efe6d8', bg: 'rgba(20,10,30,.6)', stroke: false });
       n.position.set(0, 0.55, 0.3); tb.add(n);
-      floatingItem(tb, c.tomb.chooseOne.relic.item.emoji, [-1.9, 1.6, 0.4], animated, { text: 'reliquia', color: '#5aa9ff' });
+      floatingItem(tb, c.tomb.chooseOne.relic.item.emoji, [-1.9, 1.6, 0.4], animated, { text: 'relic', color: '#5aa9ff' });
       const fl = group(tb, [1.9, 1.15, 0.4]);
       const flame = part(fl, G.cone, glow(0xff7a1a, 0.95), [0, 0.3, 0], [0.22, 0.6, 0.22], { outline: false });
       const core = part(fl, G.cone, glow(0xffe14a), [0, 0.22, 0.02], [0.12, 0.35, 0.12], { outline: false });
@@ -328,7 +328,7 @@ function fillContents(g, info, theme, animated) {
     animated.push((tt) => { light.intensity = 2.6 + Math.sin(tt * 7) * 0.5; });
     if (c.altar) c.altar.pacts.forEach((p, i, arr) => {
       const x = (i - (arr.length - 1) / 2) * 1.3;
-      floatingItem(al, p.item.emoji, [x, 1.85, 0.1], animated, { text: `${p.slot} · ${p.costMaxHearts ? `−${p.costMaxHearts} ❤ máx` : 'gratis'}`, color: p.costMaxHearts ? '#ff6b7a' : '#ffa31a' });
+      floatingItem(al, p.item.emoji, [x, 1.85, 0.1], animated, { text: `${p.slot} · ${p.costMaxHearts ? `−${p.costMaxHearts} max ❤` : 'free'}`, color: p.costMaxHearts ? '#ff6b7a' : '#ffa31a' });
     });
   }
   if (t === 'boss') {

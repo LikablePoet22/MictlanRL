@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mictlán · Descenso</title>
+<title>Mictlán · Descent</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@600;800&family=Space+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -50,8 +50,8 @@
 <body>
 <div class="papel"></div>
 <header>
-  <div class="logo">Mictlán · Descenso</div>
-  <div class="phase" id="phase">cargando…</div>
+  <div class="logo">Mictlán · Descent</div>
+  <div class="phase" id="phase">loading…</div>
   <div class="achs" id="achs"></div>
 </header>
 <div class="wrap">
@@ -69,7 +69,7 @@ function paneFor(r, mode) {
   const el = document.createElement('div');
   el.className = 'pane';
   el.dataset.run = r.runId;
-  el.innerHTML = `<div class="tag"></div><iframe src="/watch/${encodeURIComponent(r.runId)}${mode === '2d' ? '?modo=2d' : ''}" title="${esc(r.name)}" loading="eager"></iframe>`;
+  el.innerHTML = `<div class="tag"></div><iframe src="/watch/${encodeURIComponent(r.runId)}?embed=1${mode === '2d' ? '&modo=2d' : ''}" title="${esc(r.name)}" loading="eager"></iframe>`;
   return el;
 }
 
@@ -97,14 +97,14 @@ function render(sum) {
     const el = grid.querySelector(`[data-run="${CSS.escape(r.runId)}"]`);
     if (!el) continue;
     el.classList.toggle('lead', r.rank === 1 && list.length > 1 && r.points > 0);
-    const st = r.status === 'dead' ? '<span class="dead">☠ muerto</span>' : r.status === 'won' ? '🌅 ganó' : r.status === 'idle' ? '💤 inactivo' : `❤ ${r.hearts}/${r.maxHearts}`;
-    el.querySelector('.tag').innerHTML = `<span class="rank">#${r.rank}</span><span class="name">${esc(r.name)}</span><span class="meta">piso ${r.floor} · turno ${r.turn} · ${st}</span><span class="pts">${r.points} pts</span>`;
+    const st = r.status === 'dead' ? '<span class="dead">☠ dead</span>' : r.status === 'won' ? '🌅 won' : r.status === 'idle' ? '💤 idle' : `❤ ${r.hearts}/${r.maxHearts}`;
+    el.querySelector('.tag').innerHTML = `<span class="rank">#${r.rank}</span><span class="name">${esc(r.name)}</span><span class="meta">floor ${r.floor} · turn ${r.turn} · ${st}</span><span class="pts">${r.points} pts</span>`;
   }
 
   const ph = document.getElementById('phase');
   if (sum.phase === 'lobby') ph.innerHTML = `⏳ <b>${esc(sum.waiting)}</b>`;
-  else if (sum.phase === 'running') ph.innerHTML = `<b>${list.length}</b> ${list.length === 1 ? 'agente' : 'agentes'} · mismo inframundo, misma semilla`;
-  else ph.innerHTML = `<b>Descenso terminado</b>`;
+  else if (sum.phase === 'running') ph.innerHTML = `<b>${list.length}</b> ${list.length === 1 ? 'agent' : 'agents'} · same underworld, same seed`;
+  else ph.innerHTML = `<b>Descent over</b>`;
 
   document.getElementById('achs').innerHTML = sum.achievements.map((a) => {
     const h = a.holders[0];
@@ -114,7 +114,7 @@ function render(sum) {
   const banner = document.getElementById('banner');
   if (sum.phase === 'lobby') {
     banner.hidden = false;
-    banner.innerHTML = `<h2>Esperando almas</h2><p>${esc(sum.waiting)}</p><p style="color:var(--muted)">Entraron: ${list.map((r) => esc(r.name)).join(', ')}</p>`;
+    banner.innerHTML = `<h2>Waiting for souls</h2><p>${esc(sum.waiting)}</p><p style="color:var(--muted)">Joined: ${list.map((r) => esc(r.name)).join(', ')}</p>`;
   } else if (sum.phase === 'ended' && list.length > 1) {
     banner.hidden = false;
     banner.innerHTML = `<h2>🏆 ${esc(list[0].name)}</h2>${list.map((r) => `<p>#${r.rank} ${esc(r.name)} — <b>${r.points} pts</b></p>`).join('')}`;
@@ -129,7 +129,7 @@ async function poll() {
       else if (s.runId) { // partida sin Descenso: solo su vista
         render({ phase: 'running', ranking: [{ runId: s.runId, name: s.callsign, rank: 1, points: 0, floor: s.floor, turn: s.turn, status: s.status, hearts: s.player.hp / 2, maxHearts: s.player.maxHp / 2 }], achievements: [] });
         return;
-      } else { grid.innerHTML = `<div class="empty">${esc(s.error || 'no encontré esta partida')}</div>`; return; }
+      } else { grid.innerHTML = `<div class="empty">${esc(s.error || 'run not found')}</div>`; return; }
     }
     const sum = await fetch(`/api/descents/${encodeURIComponent(descentId)}`).then((r) => r.json());
     if (sum.ranking) render(sum);

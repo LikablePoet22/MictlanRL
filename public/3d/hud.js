@@ -3,7 +3,7 @@ const $ = (id) => document.getElementById(id);
 export const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 const ICON = { start: '🏠', combat: '⚔️', treasure: '👑', shop: '💰', grave: '🪦', altar: '🌑', boss: '💀', unexplored: '' };
-const TITLE = { start: 'Entrada', combat: 'Cuarto de pelea', treasure: 'Sala del tesoro', shop: 'La tienda', grave: 'La tumba', altar: 'El Altar Negro', boss: 'Cuarto del jefe' };
+const TITLE = { start: 'Entrance', combat: 'Combat room', treasure: 'Treasure room', shop: 'The shop', grave: 'The tomb', altar: 'The Black Altar', boss: 'Boss room' };
 
 let heartId = 0;
 function heartSvg(fill, color) {
@@ -45,55 +45,55 @@ function roomItemsHtml(s) {
   const c = s.room.contents || {};
   const rows = [];
   const row = (tag, it, extra = '') => rows.push(`<div class="ri"><span class="em">${it.emoji}</span><div><b>${tag ? `${esc(tag)} · ` : ''}${esc(it.name)}</b>${extra ? ` <span class="tag">${esc(extra)}</span>` : ''}<div class="fx">${esc(it.effect)}</div></div></div>`);
-  if (c.treasure) c.treasure.forEach((t) => row(`opción ${t.choice}`, t.item, 'solo uno'));
-  if (c.pedestal) row('botín del jefe', c.pedestal);
+  if (c.treasure) c.treasure.forEach((t) => row(`option ${t.choice}`, t.item, 'only one'));
+  if (c.pedestal) row('boss loot', c.pedestal);
   if (c.shop) c.shop.filter((x) => !x.sold).forEach((x) => (typeof x.what === 'object' && x.what ? row(`slot ${x.slot}`, x.what, `${x.price} jade`) : rows.push(`<div class="ri"><span class="em">${x.slot === '1' ? '🕯️' : '🫔'}</span><div><b>slot ${x.slot} · ${esc(x.what)}</b> <span class="tag">${x.price} jade</span></div></div>`)));
-  if (c.altar) c.altar.pacts.forEach((p) => row(`pacto ${p.slot}`, p.item, p.costMaxHearts ? `−${p.costMaxHearts} ❤ máx.` : 'gratis'));
+  if (c.altar) c.altar.pacts.forEach((p) => row(`pact ${p.slot}`, p.item, p.costMaxHearts ? `−${p.costMaxHearts} max ❤` : 'free'));
   if (c.tomb) {
-    row('reliquia', c.tomb.chooseOne.relic.item, c.tomb.chooseOne.relic.alreadyOwned || '');
-    rows.push(`<div class="ri"><span class="em">🔥</span><div><b>tonalli de ${esc(c.tomb.fallenAgent)}</b> <span class="tag">−${c.tomb.chooseOne.tonalli.costHearts} ❤</span><div class="fx">${esc(c.tomb.chooseOne.tonalli.gain)} permanente (${esc(c.tomb.howTheyDied)}).</div></div></div>`);
+    row('relic', c.tomb.chooseOne.relic.item, c.tomb.chooseOne.relic.alreadyOwned || '');
+    rows.push(`<div class="ri"><span class="em">🔥</span><div><b>tonalli of ${esc(c.tomb.fallenAgent)}</b> <span class="tag">−${c.tomb.chooseOne.tonalli.costHearts} ❤</span><div class="fx">permanent ${esc(c.tomb.chooseOne.tonalli.gain)} (${esc(c.tomb.howTheyDied)}).</div></div></div>`);
   }
-  return rows.length ? `<div class="here"><h3>En este cuarto</h3>${rows.join('')}</div>` : '';
+  return rows.length ? `<div class="here"><h3>In this room</h3>${rows.join('')}</div>` : '';
 }
 
 export function render(s, o = {}) {
-  $('floorname').innerHTML = `Piso ${s.floor}/${s.floorsTotal} · <b>${esc(s.floorName)}</b>`;
-  $('chips').innerHTML = `<div class="chip">agente <b>${esc(s.callsign)}</b></div><div class="chip">turno <b>${s.turn}</b></div><div class="chip">bajas <b>${s.stats.kills}</b></div><div class="chip">puntos <b>${s.score}</b></div>`;
-  $('map').innerHTML = `<h3>Mapa</h3>${mapHtml(s.map)}<div class="legend">${s.map.roomsVisited}/${s.map.roomsOnFloor} · ${s.map.bossRoomKnown ? '💀 jefe localizado' : 'jefe sin localizar'}</div>`;
-  $('log').innerHTML = `${roomItemsHtml(s)}<h3>Lo que pasa</h3>${s.lastEvents.slice().reverse().map((e) => `<div class="ev">${esc(e.replace(/^\[t\d+\]\s*/, ''))}</div>`).join('')}`;
+  $('floorname').innerHTML = `Floor ${s.floor}/${s.floorsTotal} · <b>${esc(s.floorName)}</b>`;
+  $('chips').innerHTML = `<div class="chip">agent <b>${esc(s.callsign)}</b></div><div class="chip">turn <b>${s.turn}</b></div><div class="chip">kills <b>${s.stats.kills}</b></div><div class="chip">score <b>${s.score}</b></div>`;
+  $('map').innerHTML = `<h3>Map</h3>${mapHtml(s.map)}<div class="legend">${s.map.roomsVisited}/${s.map.roomsOnFloor} · ${s.map.bossRoomKnown ? '💀 boss found' : 'boss not found'}</div>`;
+  $('log').innerHTML = `${roomItemsHtml(s)}<h3>What happens</h3>${s.lastEvents.slice().reverse().map((e) => `<div class="ev">${esc(e.replace(/^\[t\d+\]\s*/, ''))}</div>`).join('')}`;
   const boss = s.combat && s.combat.enemies.some((e) => e.boss);
-  $('title').innerHTML = `<span class="t">${s.combat ? (boss ? '¡JEFE!' : '¡Pelea!') : TITLE[s.room.type] || ''}</span>${s.combat ? `<span class="s">daño entrante si no defiende: ${s.combat.incomingHeartsIfYouDontDefend} ❤</span>` : ''}`;
+  $('title').innerHTML = `<span class="t">${s.combat ? (boss ? 'BOSS!' : 'Fight!') : TITLE[s.room.type] || ''}</span>${s.combat ? `<span class="s">incoming damage if it doesn't defend: ${s.combat.incomingHeartsIfYouDontDefend} ❤</span>` : ''}`;
   const p = s.player;
   setHearts(o.hp ?? p.hp, p.maxHp, o.shield ?? Math.round(parseFloat(p.shieldHearts) * 2));
   $('stats').innerHTML = `<div class="chip">🗡️ <b>${p.damage}</b></div><div class="chip">✖ <b>${p.hitsPerAttack}</b></div><div class="chip">🎯 <b>${p.critChancePercent}%</b></div><div class="chip">🕯️ <b>${p.offerings}</b></div><div class="chip jade">◆ <b>${p.jade}</b></div>${p.extraLife ? '<div class="chip">💚</div>' : ''}`;
   $('items').innerHTML = s.items.map((it) => `<div class="it" title="${esc(it.name)}: ${esc(it.effect)}">${it.emoji}</div>`).join('');
   const f = s.fairness || {};
-  $('fair').innerHTML = `<h3>Azar verificable · Solana</h3>hash: <code>${esc((f.seedHash || '').slice(0, 16))}…</code> ${f.commitTx ? `<a href="${f.commitTx}" target="_blank">compromiso ↗</a>` : f.onchain ? 'escribiendo…' : 'Solana apagado'}${f.revealTx ? ` · <a href="${f.revealTx}" target="_blank">semilla ↗</a>` : ''}`;
+  $('fair').innerHTML = `<h3>Verifiable randomness · Solana</h3>hash: <code>${esc((f.seedHash || '').slice(0, 16))}…</code> ${f.commitTx ? `<a href="${f.commitTx}" target="_blank">commit ↗</a>` : f.onchain ? 'writing…' : 'Solana off'}${f.revealTx ? ` · <a href="${f.revealTx}" target="_blank">seed ↗</a>` : ''}`;
 }
 
 export function overlay(s, mode) {
   const over = $('over');
   if (s.status === 'playing') { over.className = 'overlay'; return; }
   over.className = 'overlay on';
-  over.innerHTML = `<div><div class="big ${s.status}">${s.status === 'won' ? '¡LIBRE!' : 'MUERTO'}</div>
-    <p>${esc(s.result.cause)} · piso ${s.result.floorReached}</p><div class="score">${s.result.score} puntos</div>
-    ${mode === 'play' ? '<p><button onclick="location.href=\'/\'" class="again">Jugar otra vez</button></p>' : ''}</div>`;
+  over.innerHTML = `<div><div class="big ${s.status}">${s.status === 'won' ? 'FREE!' : 'DEAD'}</div>
+    <p>${esc(s.result.cause)} · floor ${s.result.floorReached}</p><div class="score">${s.result.score} points</div>
+    ${mode === 'play' ? '<p><button onclick="location.href=\'/\'" class="again">Play again</button></p>' : ''}</div>`;
 }
 
 export function controls(s, act, err) {
   const el = $('controls');
   if (!el) return;
-  if (s.status !== 'playing') { el.innerHTML = '<button data-a="home">Nueva partida</button>'; el.querySelector('button').onclick = () => { location.href = '/'; }; return; }
-  const L = { north: '⬆️ norte', south: '⬇️ sur', east: '➡️ este', west: '⬅️ oeste' };
+  if (s.status !== 'playing') { el.innerHTML = '<button data-a="home">New run</button>'; el.querySelector('button').onclick = () => { location.href = '/'; }; return; }
+  const L = { north: '⬆️ north', south: '⬇️ south', east: '➡️ east', west: '⬅️ west' };
   const btns = [];
   for (const a of s.availableActions) {
     if (a.direction) a.direction.forEach((d) => btns.push([L[d], 'move', { direction: d }]));
     else if (a.target) a.target.forEach((t) => { const e = s.combat.enemies.find((x) => x.slot === t); btns.push([`🗡️ ${e ? e.name : t}`, 'attack', { target: t }]); });
-    else if (a.action === 'accept_pact') a.slot.forEach((t) => { const p = s.room.contents.altar.pacts.find((x) => x.slot === t); btns.push([`🩸 ${p.item.emoji} ${p.item.name}${p.costMaxHearts ? ` (−${p.costMaxHearts}❤)` : ' (gratis)'}`, 'accept_pact', { slot: t }]); });
-    else if (a.action === 'buy') a.slot.forEach((t) => btns.push([`💰 comprar ${t}`, 'buy', { slot: t }]));
+    else if (a.action === 'accept_pact') a.slot.forEach((t) => { const p = s.room.contents.altar.pacts.find((x) => x.slot === t); btns.push([`🩸 ${p.item.emoji} ${p.item.name}${p.costMaxHearts ? ` (−${p.costMaxHearts}❤)` : ' (free)'}`, 'accept_pact', { slot: t }]); });
+    else if (a.action === 'buy') a.slot.forEach((t) => btns.push([`💰 buy ${t}`, 'buy', { slot: t }]));
     else if (a.action === 'take_item' && a.choice) a.choice.forEach((c) => { const t = s.room.contents.treasure.find((x) => x.choice === c); btns.push([`✋ ${t.item.emoji} ${t.item.name}`, 'take_item', { choice: c }]); });
-    else if (a.action === 'claim_remains') a.choice.forEach((c) => btns.push([c === 'relic' ? '🪦 heredar reliquia' : '🔥 absorber tonalli', 'claim_remains', { choice: c }]));
-    else btns.push([{ defend: '🛡️ defender', use_offering: '🕯️ ofrenda', flee: '🏃 huir', take_item: '✋ tomar', descend: '🕳️ bajar' }[a.action] || a.action, a.action, {}]);
+    else if (a.action === 'claim_remains') a.choice.forEach((c) => btns.push([c === 'relic' ? '🪦 inherit relic' : '🔥 absorb tonalli', 'claim_remains', { choice: c }]));
+    else btns.push([{ defend: '🛡️ defend', use_offering: '🕯️ offering', flee: '🏃 flee', take_item: '✋ take', descend: '🕳️ descend' }[a.action] || a.action, a.action, {}]);
   }
   el.innerHTML = btns.map((b, i) => `<button data-i="${i}">${esc(b[0])}</button>`).join('') + (err ? `<span class="err">${esc(err)}</span>` : '');
   el.querySelectorAll('button').forEach((b) => { const x = btns[+b.dataset.i]; b.onclick = () => act(x[1], x[2]); });

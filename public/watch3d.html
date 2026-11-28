@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -25,6 +25,9 @@
   #hud { position: fixed; inset: 0; pointer-events: none; z-index: 4; padding: 18px 14px 12px; display: grid; grid-template-columns: 210px 1fr 260px; grid-template-rows: auto 1fr auto auto; gap: 10px; }
   body::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: 12px; z-index: 6;
     background: conic-gradient(from 135deg at 50% 0, var(--magenta) 0 90deg, transparent 0) 0 0/24px 12px, conic-gradient(from 135deg at 50% 0, var(--marigold) 0 90deg, transparent 0) 12px 0/24px 12px; }
+  /* ?embed=1: dentro de la pantalla dividida (/arena) no se repite el encabezado ni el papel picado */
+  .embed body::before, .embed header { display: none !important; }
+  .embed #hud { padding-top: 8px; }
   header { grid-column: 1 / -1; grid-row: 1; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
   .logo { font-family: 'Grenze Gotisch', serif; font-weight: 800; font-size: 32px; color: var(--marigold); text-shadow: 0 0 18px rgba(255,163,26,.45), 0 2px 0 #1a0d1f; line-height: 1; }
   #floorname { font-size: 13px; color: var(--muted); text-shadow: 0 1px 2px #000; }
@@ -92,6 +95,7 @@
 </style>
 </head>
 <body data-mode="__MODE__">
+<script>if (new URLSearchParams(location.search).has('embed')) document.documentElement.classList.add('embed');</script>
 <canvas id="scene"></canvas>
 <div id="fade"></div>
 <div id="hud">

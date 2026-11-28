@@ -69,7 +69,7 @@ async function checkEnd(id, finals, label) {
   console.log('\n— 2. Lobby: espera 3 agentes, solo llegan 2');
   const a = await start('Anfitrion', '', 3, 2);
   const d2 = a.descent.id;
-  ok(a.descent.phase === 'lobby' && a.availableActions.length === 0 && /NO EMPIEZA/.test(a.situation), `queda en lobby, sin acciones, y situation lo dice`);
+  ok(a.descent.phase === 'lobby' && a.availableActions.length === 0 && /NOT STARTED/.test(a.situation), `queda en lobby, sin acciones, y situation lo dice`);
   const blocked = await post(`/api/runs/${a.runId}/action`, { action: 'move', direction: 'north', turn: 0 });
   ok(!!blocked.error && blocked.turn === 0, `una acción en lobby se rechaza sin gastar turno: "${(blocked.error || '').slice(0, 70)}…"`);
   const b = await start('Invitado', d2);
@@ -77,7 +77,7 @@ async function checkEnd(id, finals, label) {
   const running = await waitPhase(d2, 'running', 15);
   ok(running.phase === 'running', `al vencer la espera empieza con los que hay (${running.ranking.length} agentes)`);
   const late = await start('Tardío', d2);
-  ok(late.descent.id !== d2 && /ya empezó/.test(late.descent.note || ''), `quien llega tarde abre otro: "${late.descent.note}"`);
+  ok(late.descent.id !== d2 && /already started/.test(late.descent.note || ''), `quien llega tarde abre otro: "${late.descent.note}"`);
   const aEnd = await play(await get(`/api/runs/${a.runId}`));
   console.log(`   Anfitrión terminó (${aEnd.status}); Invitado no hace nada…`);
   const sum2 = await checkEnd(d2, [aEnd], 'lobby');

@@ -9,7 +9,7 @@ const { ITEMS, BY_ID, bindHelpers, publicItem } = require('./items');
 const { FLOORS, ALL_ENEMIES } = require('./enemies');
 
 const DIRS = { north: [0, -1], south: [0, 1], east: [1, 0], west: [-1, 0] };
-const DIR_ES = { north: 'norte', south: 'sur', east: 'este', west: 'oeste' };
+const DIR_ES = { north: 'north', south: 'south', east: 'east', west: 'west' }; // (antes en español; ahora todo el texto del juego va en inglés)
 const FLOORS_TOTAL = FLOORS.length;
 const ROOMS_PER_FLOOR = [8, 9, 10];
 const START_HP = 8; // 4 corazones
@@ -105,11 +105,11 @@ function drawItem(run, pool) {
 function giveItem(run, id) {
   // Solo pasa en un Descenso (el tesoro del mundo trae algo que ya llevas): 10 de jade en su lugar.
   // (Fuera de un Descenso se queda como siempre, para no cambiar el replay de partidas viejas.)
-  if (run.descent && run.items.includes(id)) { run.player.jade += 10; log(run, `Ya llevas ${BY_ID[id].emoji} ${BY_ID[id].name}: en su lugar tomas 10 de jade.`); return; }
+  if (run.descent && run.items.includes(id)) { run.player.jade += 10; log(run, `You already carry ${BY_ID[id].emoji} ${BY_ID[id].name}: you take 10 jade instead.`); return; }
   run.items.push(id);
   fx(run, { t: 'item', id });
   BY_ID[id].apply(run);
-  log(run, `Recoges ${BY_ID[id].emoji} ${BY_ID[id].name}: ${BY_ID[id].description}`);
+  log(run, `You pick up ${BY_ID[id].emoji} ${BY_ID[id].name}: ${BY_ID[id].description}`);
 }
 
 // ─────────────────────────── mapa estilo Isaac ───────────────────────────
@@ -190,8 +190,8 @@ function buildFloor(run, floorNumber) {
     if (type === 'treasure') room.items = [drawItem(run, 'treasure'), drawItem(run, 'treasure')].filter(Boolean);
     if (type === 'shop') {
       room.shop = [
-        { slot: '1', kind: 'offering', label: 'Ofrenda (cura 1 corazón al usarla)', price: 5, sold: false },
-        { slot: '2', kind: 'heal', label: 'Tamal (cura 1 corazón ahora)', price: 4, sold: false },
+        { slot: '1', kind: 'offering', label: 'Offering (heals 1 heart when used)', price: 5, sold: false },
+        { slot: '2', kind: 'heal', label: 'Tamal (heals 1 heart now)', price: 4, sold: false },
         { slot: '3', kind: 'item', item: drawItem(run, 'shop'), price: 15, sold: false },
       ];
     }
@@ -211,10 +211,10 @@ function buildFloor(run, floorNumber) {
 // ─────────────────────────── la tumba: reliquia o tonalli ───────────────────────────
 // El tonalli que absorbes depende de cómo murió el agente.
 const TONALLI = {
-  heavy: { label: '+1 de daño', lesson: 'murió aplastado por un golpe fuerte', apply: (run) => { run.player.damage += 1; } },
-  boss: { label: '+10% de crítico', lesson: 'murió frente a un jefe', apply: (run) => { run.player.critChance += 0.1; } },
-  strike: { label: '+1 corazón máximo', lesson: 'cayó golpe a golpe', apply: (run) => { run.player.maxHp += 2; } },
-  flee: { label: '+1 corazón máximo', lesson: 'murió huyendo', apply: (run) => { run.player.maxHp += 2; } },
+  heavy: { label: '+1 damage', lesson: 'was crushed by a heavy strike', apply: (run) => { run.player.damage += 1; } },
+  boss: { label: '+10% crit chance', lesson: 'died facing a boss', apply: (run) => { run.player.critChance += 0.1; } },
+  strike: { label: '+1 max heart', lesson: 'fell blow by blow', apply: (run) => { run.player.maxHp += 2; } },
+  flee: { label: '+1 max heart', lesson: 'died running away', apply: (run) => { run.player.maxHp += 2; } },
 };
 const TONALLI_COST = 2; // 1 corazón actual (no escudo)
 const tonalliOf = (g) => TONALLI[g.kind] || TONALLI.strike;
@@ -253,13 +253,13 @@ function startCombat(run, room) {
   run.combat = { roomId: room.id, enemies, defending: false, firstAttackDone: false, rounds: 0 };
   fx(run, { t: 'combat_start', boss: room.type === 'boss' });
   const names = enemies.map((e) => `${e.emoji} ${e.name}`).join(', ');
-  log(run, room.type === 'boss' ? `¡PELEA CON EL JEFE! ${names} te cierra el paso. Las puertas se azotan.` : `¡Emboscada! ${names}. Las puertas se azotan.`);
+  log(run, room.type === 'boss' ? `BOSS FIGHT! ${names} blocks your way. The doors slam shut.` : `Ambush! ${names}. The doors slam shut.`);
   if (room.type === 'boss') { const lore = ALL_ENEMIES[enemies[0].id].lore; if (lore) log(run, lore); }
   if (!room.savedEnemies) {
     for (const e of enemies) rollIntent(run, e);
-    if (has(run, 'aliento_ehecatl')) { run.combat.enemiesSkipTurn = true; log(run, '🌬️ El aliento de Ehécatl sopla: los enemigos pierden su primer turno.'); }
+    if (has(run, 'aliento_ehecatl')) { run.combat.enemiesSkipTurn = true; log(run, '🌬️ Ehécatl\'s breath blows: the enemies lose their first turn.'); }
     if (has(run, 'huehuetl')) {
-      log(run, '🥁 Retumba el tambor de guerra: cada enemigo recibe 3 de daño.');
+      log(run, '🥁 The war drum booms: every enemy takes 3 damage.');
       fx(run, { t: 'drum' });
       for (const e of enemies) { fx(run, { t: 'hit', slot: e.slot, dmg: 3, src: 'drum' }); damageEnemy(run, e, 3, 'drum'); }
     }
@@ -281,12 +281,12 @@ function onKill(run, e) {
   let jade = 1 + (has(run, 'bolsa_cacao') ? 1 : 0);
   if (e.boss) jade += 10;
   run.player.jade += jade;
-  log(run, `¡${e.emoji} ${e.name} es destruido! (+${jade} jade)`);
+  log(run, `${e.emoji} ${e.name} is destroyed! (+${jade} jade)`);
   if (has(run, 'hueso_ancestro') && rand(run) < 0.3) {
-    if (heal(run, 1)) log(run, '🦴 El hueso del ancestro bebe su alma: curas medio corazón.');
+    if (heal(run, 1)) log(run, '🦴 The ancestor\'s bone drinks its soul: you heal half a heart.');
   }
-  if (has(run, 'mascara_xipe') && heal(run, 1)) log(run, '🎭 La máscara de Xipe Tótec se alimenta: curas medio corazón.');
-  if (has(run, 'tzompantli') && run.stats.kills % 5 === 0) { run.player.damage += 1; log(run, `🗿 Otro cráneo en el tzompantli (${run.stats.kills} muertes): +1 de daño permanente.`); }
+  if (has(run, 'mascara_xipe') && heal(run, 1)) log(run, '🎭 The Xipe Tótec mask feeds: you heal half a heart.');
+  if (has(run, 'tzompantli') && run.stats.kills % 5 === 0) { run.player.damage += 1; log(run, `🗿 Another skull on the tzompantli (${run.stats.kills} kills): +1 permanent damage.`); }
 }
 
 function playerDamagePerHit(run, e) {
@@ -304,13 +304,13 @@ function doAttack(run, targetSlot) {
   for (let h = 0; h < run.player.hits; h++) {
     if (!target || target.hp <= 0) target = alive(run)[0];
     if (!target) break;
-    if (has(run, 'mezcal') && rand(run) < 0.15) { parts.push('fallas por borracho (mezcal)'); fx(run, { t: 'miss', slot: target.slot }); continue; }
+    if (has(run, 'mezcal') && rand(run) < 0.15) { parts.push('you miss, too drunk (mezcal)'); fx(run, { t: 'miss', slot: target.slot }); continue; }
     let dmg = playerDamagePerHit(run, target);
     let crit = false;
     if (rand(run) < run.player.critChance) { dmg *= 2; crit = true; }
     const guarded = target.intent === 'guard';
     if (guarded) dmg = Math.max(1, Math.floor(dmg / 2));
-    parts.push(`${dmg} a ${target.name}${crit ? ' (¡CRÍTICO!)' : ''}${guarded ? ' (se cubrió, a la mitad)' : ''}`);
+    parts.push(`${dmg} to ${target.name}${crit ? ' (CRITICAL!)' : ''}${guarded ? ' (guarded, halved)' : ''}`);
     const t = target;
     fx(run, { t: 'hit', slot: t.slot, dmg, crit, guarded });
     damageEnemy(run, t, dmg);
@@ -320,7 +320,7 @@ function doAttack(run, targetSlot) {
       if (others.length) {
         const o = pick(run, others);
         const pd = Math.max(1, Math.floor(dmg / 2));
-        parts.push(`${pd} perforante a ${o.name}`);
+        parts.push(`${pd} piercing to ${o.name}`);
         fx(run, { t: 'hit', slot: o.slot, dmg: pd, pierce: true });
         damageEnemy(run, o, pd);
       }
@@ -328,7 +328,7 @@ function doAttack(run, targetSlot) {
   }
   run.combat.firstAttackDone = true;
   const deferred = run._defer; delete run._defer;
-  log(run, `Atacas: ${parts.join(', ') || 'no hay a quién pegarle'}.`);
+  log(run, `You attack: ${parts.join(', ') || 'nobody to hit'}.`);
   for (const m of deferred) log(run, m);
 }
 
@@ -348,7 +348,7 @@ function damagePlayer(run, halves, from, kind = 'strike') {
       run.reviveUsed = true;
       run.player.hp = 4;
       fx(run, { t: 'revive' });
-      log(run, '💚 El corazón de jade se rompe... ¡y te levantas otra vez con 2 corazones!');
+      log(run, '💚 The jade heart shatters... and you rise again with 2 hearts!');
     } else {
       die(run, from, kind);
     }
@@ -359,10 +359,10 @@ function enemiesAct(run) {
   const defending = run.combat.defending;
   const skip = run.combat.enemiesSkipTurn;
   run.combat.enemiesSkipTurn = false;
-  if (skip) { log(run, '🌬️ El viento de Ehécatl los detiene: ningún enemigo actúa este turno.'); fx(run, { t: 'wind' }); }
+  if (skip) { log(run, '🌬️ Ehécatl\'s wind holds them back: no enemy acts this turn.'); fx(run, { t: 'wind' }); }
   for (const e of skip ? [] : alive(run)) {
     if (run.status !== 'playing') break;
-    if (has(run, 'mascara_calavera') && rand(run) < 0.2) { log(run, `💀 ${e.name} se congela de miedo y pierde su turno.`); fx(run, { t: 'freeze', slot: e.slot }); continue; }
+    if (has(run, 'mascara_calavera') && rand(run) < 0.2) { log(run, `💀 ${e.name} freezes in fear and loses its turn.`); fx(run, { t: 'freeze', slot: e.slot }); continue; }
     if (e.intent === 'guard') continue;
     if (e.intent === 'summon') {
       const slot = nextSlot(run);
@@ -374,21 +374,21 @@ function enemiesAct(run) {
         run.combat.enemies.push(m);
         rollIntent(run, m);
         fx(run, { t: 'summon', slot: e.slot, newSlot: m.slot });
-        log(run, `¡${e.name} invoca a ${m.emoji} ${m.name}!`);
+        log(run, `${e.name} summons ${m.emoji} ${m.name}!`);
       }
       continue;
     }
     const heavy = e.intent === 'heavy_strike';
     let dmg = heavy && !has(run, 'velo_mictecacihuatl') ? e.heavy : e.strike;
     if (defending) dmg = has(run, 'chimalli') ? 0 : heavy ? Math.floor(dmg / 2) : 0;
-    if (dmg > 0 && has(run, 'humo_copal_negro') && rand(run) < 0.3) { log(run, `🌫️ ${e.emoji} ${e.name} ataca, pero el humo de copal negro te esconde: lo esquivas.`); fx(run, { t: 'enemy_attack', slot: e.slot, heavy, dmg: 0, dodged: true }); continue; }
+    if (dmg > 0 && has(run, 'humo_copal_negro') && rand(run) < 0.3) { log(run, `🌫️ ${e.emoji} ${e.name} attacks, but the black copal smoke hides you: you dodge.`); fx(run, { t: 'enemy_attack', slot: e.slot, heavy, dmg: 0, dodged: true }); continue; }
     log(run, dmg === 0
-      ? `${e.emoji} ${e.name} ${heavy ? 'lanza un golpe fuerte' : 'ataca'}, pero lo bloqueas por completo.`
-      : `${e.emoji} ${e.name} ${heavy ? 'conecta un GOLPE FUERTE' : 'te golpea'}${defending ? ' a pesar de tu guardia' : ''}: -${hearts(dmg)} corazones.`);
+      ? `${e.emoji} ${e.name} ${heavy ? 'throws a heavy strike' : 'attacks'}, but you block it completely.`
+      : `${e.emoji} ${e.name} ${heavy ? 'lands a HEAVY STRIKE' : 'hits you'}${defending ? ' through your guard' : ''}: -${hearts(dmg)} hearts.`);
     fx(run, { t: 'enemy_attack', slot: e.slot, heavy, dmg, blocked: dmg === 0 });
-    damagePlayer(run, dmg, `${e.name} (piso ${run.floor})`, e.boss ? 'boss' : heavy ? 'heavy' : 'strike');
+    damagePlayer(run, dmg, `${e.name} (floor ${run.floor})`, e.boss ? 'boss' : heavy ? 'heavy' : 'strike');
     if (defending && has(run, 'espejo_humeante')) {
-      log(run, `🪞 El espejo humeante refleja 4 de daño a ${e.name}.`);
+      log(run, `🪞 The smoking mirror reflects 4 damage to ${e.name}.`);
       fx(run, { t: 'hit', slot: e.slot, dmg: 4, src: 'mirror' });
       damageEnemy(run, e, 4);
     }
@@ -396,7 +396,7 @@ function enemiesAct(run) {
   if (run.status !== 'playing') return;
   // quemaduras
   for (const e of alive(run)) {
-    if (e.burn > 0) { e.burn--; log(run, `🌶️ ${e.name} se quema: 2 de daño.`); fx(run, { t: 'hit', slot: e.slot, dmg: 2, src: 'burn' }); damageEnemy(run, e, 2); }
+    if (e.burn > 0) { e.burn--; log(run, `🌶️ ${e.name} burns: 2 damage.`); fx(run, { t: 'hit', slot: e.slot, dmg: 2, src: 'burn' }); damageEnemy(run, e, 2); }
   }
   for (const e of alive(run)) rollIntent(run, e);
   run.combat.defending = false;
@@ -418,22 +418,22 @@ function winCombat(run) {
     if (floor.boss.final) { win(run); return; }
     room.bossItem = drawItem(run, 'boss');
     room.trapdoor = true;
-    if (heal(run, 2)) log(run, 'La muerte del jefe libera una ráfaga de tonalli: curas 1 corazón.');
-    const drop = room.bossItem ? `${BY_ID[room.bossItem].emoji} ${BY_ID[room.bossItem].name} en un pedestal` : 'solo polvo';
-    log(run, `¡El jefe cae! Deja ${drop}, y se abre una trampilla hacia el piso ${run.floor + 1}.`);
+    if (heal(run, 2)) log(run, 'The boss\'s death releases a burst of tonalli: you heal 1 heart.');
+    const drop = room.bossItem ? `${BY_ID[room.bossItem].emoji} ${BY_ID[room.bossItem].name} on a pedestal` : 'only dust';
+    log(run, `The boss falls! It leaves ${drop}, and a trapdoor opens to floor ${run.floor + 1}.`);
     const pactRoll = rand(run);
     if (has(run, 'corazon_ofrendado') || pactRoll < PACT_CHANCE) openAltar(run, room);
     return;
   }
   run.stats.roomsCleared++;
-  log(run, 'Cuarto limpio. Las puertas se abren.');
-  if (has(run, 'atole') && heal(run, 1)) log(run, '☕ Un trago de atole: curas medio corazón.');
+  log(run, 'Room cleared. The doors open.');
+  if (has(run, 'atole') && heal(run, 1)) log(run, '☕ A sip of atole: you heal half a heart.');
   const luck = has(run, 'pluma_quetzal');
   if (rand(run) < (luck ? 0.7 : 0.45)) {
     const drop = weighted(run, { jade: 4, offering: 2, heart: 3 });
-    if (drop === 'jade') { const j = randInt(run, 2, 5); run.player.jade += j; log(run, `Botín: ${j} de jade.`); }
-    if (drop === 'offering') { run.player.offerings++; log(run, 'Botín: una ofrenda 🕯️.'); }
-    if (drop === 'heart') { heal(run, 2); log(run, 'Botín: un corazón rojo ❤️ (curas 1 corazón).'); }
+    if (drop === 'jade') { const j = randInt(run, 2, 5); run.player.jade += j; log(run, `Loot: ${j} jade.`); }
+    if (drop === 'offering') { run.player.offerings++; log(run, 'Loot: an offering 🕯️.'); }
+    if (drop === 'heart') { heal(run, 2); log(run, 'Loot: a red heart ❤️ (you heal 1 heart).'); }
   }
 }
 
@@ -466,24 +466,24 @@ function openAltar(run, bossRoom) {
   }
   where.altar = altar;
   fx(run, { t: 'altar_open', room: where.id });
-  const list = offers.map((o) => `${o.slot}) ${BY_ID[o.item].emoji} ${BY_ID[o.item].name}${o.costMaxHp ? ` por ${hearts(o.costMaxHp)} ❤ máx.` : ''}`).join(', ');
-  const rule = kind === 'blood' ? 'Cada pacto se paga con corazones máximos, para siempre. Puedes sellar varios.' : 'Esta vez la ofrenda es gratis... pero solo puedes tomar una.';
-  log(run, `${where === bossRoom ? 'Un altar negro surge del suelo.' : '🌑 Se abre una puerta nueva hacia el ALTAR NEGRO.'} Mictlantecuhtli ofrece pactos: ${list}. ${rule}`);
+  const list = offers.map((o) => `${o.slot}) ${BY_ID[o.item].emoji} ${BY_ID[o.item].name}${o.costMaxHp ? ` for ${hearts(o.costMaxHp)} max ❤` : ''}`).join(', ');
+  const rule = kind === 'blood' ? 'Each pact is paid with max hearts, forever. You may seal several.' : 'This time the offering is free... but you may take only one.';
+  log(run, `${where === bossRoom ? 'A black altar rises from the floor.' : '🌑 A new door opens to the BLACK ALTAR.'} Mictlantecuhtli offers pacts: ${list}. ${rule}`);
 }
 
 function die(run, cause, kind = 'strike') {
   run.status = 'dead';
   fx(run, { t: 'death' });
   run.endedAt = run.turn;
-  run.result = { outcome: 'dead', cause: `asesinado por ${cause}`, deathKind: kind, floorReached: run.floor, score: score(run) };
-  log(run, `☠️ Moriste en el piso ${run.floor}, asesinado por ${cause}. Tu tumba se queda en el Mictlán para la siguiente alma.`);
+  run.result = { outcome: 'dead', cause: `killed by ${cause}`, deathKind: kind, floorReached: run.floor, score: score(run) };
+  log(run, `☠️ You died on floor ${run.floor}, killed by ${cause}. Your tomb stays in Mictlán for the next soul.`);
 }
 function win(run) {
   run.status = 'won';
   fx(run, { t: 'win' });
   run.endedAt = run.turn;
-  run.result = { outcome: 'won', cause: 'derrotó a Mictlantecuhtli', floorReached: run.floor, score: score(run) };
-  log(run, '🌅 MICTLANTECUHTLI CAE. Tu alma es libre. ¡GANASTE!');
+  run.result = { outcome: 'won', cause: 'defeated Mictlantecuhtli', floorReached: run.floor, score: score(run) };
+  log(run, '🌅 MICTLANTECUHTLI FALLS. Your soul is free. YOU WIN!');
 }
 function score(run) {
   return run.stats.kills * 10 + run.stats.bossesKilled * 150 + run.player.jade + (run.status === 'won' ? 1000 : 0) + (run.floor - 1) * 50;
@@ -504,7 +504,7 @@ function createRun({ id, callsign, seed, graveyard, descent }) {
     result: null,
   };
   generateFloor(run, 1);
-  log(run, `${run.callsign} desciende al Mictlán. Piso 1: ${FLOORS[0].name}, ${FLOORS[0].subtitle}. Encuentra al jefe y baja más.`);
+  log(run, `${run.callsign} descends into Mictlán. Floor 1: ${FLOORS[0].name}, ${FLOORS[0].subtitle}. Find the boss and go deeper.`);
   return run;
 }
 
@@ -513,8 +513,8 @@ const ACTIONS = ['move', 'attack', 'defend', 'use_offering', 'flee', 'take_item'
 
 // Devuelve { error } si la acción no es válida (sin consumir azar ni turno).
 function applyAction(run, action, args = {}) {
-  if (run.status !== 'playing') return { error: `la partida terminó (${run.status}). Puntuación final: ${run.result.score}.` };
-  if (!ACTIONS.includes(action)) return { error: `acción desconocida "${action}". Válidas: ${ACTIONS.join(', ')}` };
+  if (run.status !== 'playing') return { error: `the run is over (${run.status}). Final score: ${run.result.score}.` };
+  if (!ACTIONS.includes(action)) return { error: `unknown action "${action}". Valid: ${ACTIONS.join(', ')}` };
   const room = curRoom(run);
   const inCombat = !!run.combat;
   const fail = (m) => ({ error: m });
@@ -522,71 +522,71 @@ function applyAction(run, action, args = {}) {
   // validaciones primero (sin tocar el rng)
   switch (action) {
     case 'move': {
-      if (inCombat) return fail('las puertas están cerradas durante una pelea: attack, defend, use_offering o flee.');
+      if (inCombat) return fail('the doors are shut during a fight: attack, defend, use_offering or flee.');
       const d = String(args.direction || '').toLowerCase();
-      if (!DIRS[d]) return fail('direction debe ser north, south, east o west.');
-      if (!neighbors(run, room)[d]) return fail(`no hay puerta al ${DIR_ES[d]} (${d}). Puertas aquí: ${Object.keys(neighbors(run, room)).join(', ')}.`);
+      if (!DIRS[d]) return fail('direction must be north, south, east or west.');
+      if (!neighbors(run, room)[d]) return fail(`there is no door to the ${d}. Doors here: ${Object.keys(neighbors(run, room)).join(', ')}.`);
       break;
     }
     case 'attack': {
-      if (!inCombat) return fail('no hay nada que atacar en este cuarto.');
+      if (!inCombat) return fail('there is nothing to attack in this room.');
       const t = String(args.target || '');
-      if (!alive(run).some((e) => e.slot === t)) return fail(`no hay enemigo vivo en el slot "${t}". Slots vivos: ${alive(run).map((e) => e.slot).join(', ')}.`);
+      if (!alive(run).some((e) => e.slot === t)) return fail(`no living enemy in slot "${t}". Living slots: ${alive(run).map((e) => e.slot).join(', ')}.`);
       break;
     }
-    case 'defend': if (!inCombat) return fail('solo puedes defenderte durante una pelea.'); break;
+    case 'defend': if (!inCombat) return fail('you can only defend during a fight.'); break;
     case 'flee': {
-      if (!inCombat) return fail('no hay nada de qué huir.');
-      if (room.type === 'boss') return fail('no puedes huir de un jefe.');
-      if (!run.map.previous) return fail('no hay a dónde huir.');
+      if (!inCombat) return fail('there is nothing to flee from.');
+      if (room.type === 'boss') return fail('you cannot flee from a boss.');
+      if (!run.map.previous) return fail('there is nowhere to flee.');
       break;
     }
     case 'use_offering': {
-      if (run.player.offerings < 1) return fail('ya no te quedan ofrendas.');
-      if (run.player.hp >= run.player.maxHp) return fail('ya tienes la vida completa.');
+      if (run.player.offerings < 1) return fail('you have no offerings left.');
+      if (run.player.hp >= run.player.maxHp) return fail('you are already at full health.');
       break;
     }
     case 'take_item': {
-      if (inCombat) return fail('termina la pelea primero.');
-      if (!takeable(run, room)) return fail(room.grave && !room.grave.used ? 'esto es una tumba: usa claim_remains con choice "relic" o "tonalli".' : 'no hay nada que tomar en este cuarto.');
+      if (inCombat) return fail('finish the fight first.');
+      if (!takeable(run, room)) return fail(room.grave && !room.grave.used ? 'this is a tomb: use claim_remains with choice "relic" or "tonalli".' : 'there is nothing to take in this room.');
       if (room.type === 'treasure' && !room.bossItem) {
         const c = String(args.choice || '');
-        if (!room.items[Number(c) - 1] || !/^[12]$/.test(c)) return fail(`hay dos tesoros y solo puedes tomar uno: choice debe ser ${room.items.map((_, i) => `"${i + 1}"`).join(' o ')}.`);
+        if (!room.items[Number(c) - 1] || !/^[12]$/.test(c)) return fail(`there are two treasures and you may take only one: choice must be ${room.items.map((_, i) => `"${i + 1}"`).join(' or ')}.`);
       }
       break;
     }
     case 'claim_remains': {
-      if (inCombat) return fail('termina la pelea primero.');
-      if (!(room.grave && !room.grave.used)) return fail('aquí no hay restos que reclamar.');
+      if (inCombat) return fail('finish the fight first.');
+      if (!(room.grave && !room.grave.used)) return fail('there are no remains to claim here.');
       const c = String(args.choice || '').toLowerCase();
-      if (c !== 'relic' && c !== 'tonalli') return fail('choice debe ser "relic" (tomar su objeto) o "tonalli" (absorber su alma).');
-      if (c === 'tonalli' && run.player.hp <= TONALLI_COST) return fail(`absorber su tonalli cuesta ${hearts(TONALLI_COST)} corazón y solo tienes ${hearts(run.player.hp)}. Te mataría.`);
+      if (c !== 'relic' && c !== 'tonalli') return fail('choice must be "relic" (take their item) or "tonalli" (absorb their soul).');
+      if (c === 'tonalli' && run.player.hp <= TONALLI_COST) return fail(`absorbing their tonalli costs ${hearts(TONALLI_COST)} heart and you only have ${hearts(run.player.hp)}. It would kill you.`);
       break;
     }
     case 'buy': {
-      if (room.type !== 'shop') return fail('no estás en una tienda.');
+      if (room.type !== 'shop') return fail('you are not in a shop.');
       const s = room.shop.find((x) => x.slot === String(args.slot || ''));
-      if (!s) return fail('slot debe ser 1, 2 o 3.');
-      if (s.sold) return fail(`el slot ${s.slot} ya se vendió.`);
-      if (s.kind === 'item' && !s.item) return fail('ese slot está vacío.');
-      if (run.player.jade < s.price) return fail(`no te alcanza el jade: cuesta ${s.price} y tienes ${run.player.jade}.`);
-      if (s.kind === 'heal' && run.player.hp >= run.player.maxHp) return fail('ya tienes la vida completa; el tamal se desperdiciaría.');
+      if (!s) return fail('slot must be 1, 2 or 3.');
+      if (s.sold) return fail(`slot ${s.slot} is already sold.`);
+      if (s.kind === 'item' && !s.item) return fail('that slot is empty.');
+      if (run.player.jade < s.price) return fail(`not enough jade: it costs ${s.price} and you have ${run.player.jade}.`);
+      if (s.kind === 'heal' && run.player.hp >= run.player.maxHp) return fail('you are already at full health; the tamal would be wasted.');
       break;
     }
     case 'accept_pact': {
-      if (inCombat) return fail('termina la pelea primero.');
+      if (inCombat) return fail('finish the fight first.');
       const al = room.altar;
-      if (!al || al.closed || !al.offers.some((o) => !o.taken)) return fail('aquí no hay ningún pacto.');
+      if (!al || al.closed || !al.offers.some((o) => !o.taken)) return fail('there is no pact here.');
       const o = al.offers.find((x) => x.slot === String(args.slot || ''));
       const open = al.offers.filter((x) => !x.taken).map((x) => x.slot).join(', ');
-      if (!o) return fail(`slot debe ser uno de los pactos del altar: ${open}.`);
-      if (o.taken) return fail(`el pacto ${o.slot} ya está sellado. Quedan: ${open}.`);
-      if (run.player.maxHp <= o.costMaxHp) return fail(`ese pacto cuesta ${hearts(o.costMaxHp)} corazones máximos y solo tienes ${hearts(run.player.maxHp)}. Te mataría.`);
+      if (!o) return fail(`slot must be one of the altar pacts: ${open}.`);
+      if (o.taken) return fail(`pact ${o.slot} is already sealed. Remaining: ${open}.`);
+      if (run.player.maxHp <= o.costMaxHp) return fail(`that pact costs ${hearts(o.costMaxHp)} max hearts and you only have ${hearts(run.player.maxHp)}. It would kill you.`);
       break;
     }
     case 'descend': {
-      if (inCombat) return fail('termina la pelea primero.');
-      if (!room.trapdoor) return fail('aquí no hay trampilla. Primero derrota al jefe de este piso.');
+      if (inCombat) return fail('finish the fight first.');
+      if (!room.trapdoor) return fail('there is no trapdoor here. Defeat this floor\'s boss first.');
       break;
     }
   }
@@ -606,7 +606,7 @@ function applyAction(run, action, args = {}) {
       fx(run, { t: 'move', dir: d, from: room.id, to: next.id });
       next.visited = true; next.known = 2;
       revealAdjacent(run);
-      log(run, `Vas al ${DIR_ES[d]} y entras a ${describeRoomShort(next)}${first ? '' : ' (ya visitado)'}.`);
+      log(run, `You go ${d} into ${describeRoomShort(next)}${first ? '' : ' (visited)'}.`);
       if ((next.type === 'combat' || next.type === 'boss') && !next.cleared) startCombat(run, next);
       else describeOnEnter(run, next);
       break;
@@ -619,8 +619,8 @@ function applyAction(run, action, args = {}) {
     case 'defend': {
       run.combat.defending = true;
       fx(run, { t: 'defend' });
-      log(run, 'Levantas tu guardia.');
-      if (has(run, 'lagrima_tlaloc') && heal(run, 1)) log(run, '🌧️ La lágrima de Tláloc cae sobre ti: curas medio corazón.');
+      log(run, 'You raise your guard.');
+      if (has(run, 'lagrima_tlaloc') && heal(run, 1)) log(run, '🌧️ Tláloc\'s tear falls on you: you heal half a heart.');
       enemiesAct(run);
       if (run.combat && allDead(run)) winCombat(run);
       break;
@@ -630,7 +630,7 @@ function applyAction(run, action, args = {}) {
       fx(run, { t: 'offering' });
       const amt = 2 + (has(run, 'ofrenda_familiar') ? 2 : 0);
       const h = heal(run, amt);
-      log(run, `🕯️ Quemas una ofrenda: curas ${hearts(h)} corazones.`);
+      log(run, `🕯️ You burn an offering: you heal ${hearts(h)} hearts.`);
       if (inCombat) { enemiesAct(run); if (run.combat && allDead(run)) winCombat(run); }
       break;
     }
@@ -642,8 +642,8 @@ function applyAction(run, action, args = {}) {
       fx(run, { t: 'flee', dir: Object.keys(DIRS).find((k) => room.x + DIRS[k][0] === back.x && room.y + DIRS[k][1] === back.y), from: room.id, to: back.id });
       run.map.previous = room.id;
       run.map.current = back.id;
-      log(run, `Huyes de vuelta a ${describeRoomShort(back)}${cost ? ', y te pegan al salir (-0.5 corazones)' : ' (la sonaja te guía, sin daño)'}. Los enemigos se quedan ahí.`);
-      damagePlayer(run, cost, `enemigos mientras huía (piso ${run.floor})`, 'flee');
+      log(run, `You flee back to ${describeRoomShort(back)}${cost ? ', and get hit on the way out (-0.5 hearts)' : ' (the rattle guides you, no damage)'}. The enemies stay there.`);
+      damagePlayer(run, cost, `enemies while fleeing (floor ${run.floor})`, 'flee');
       break;
     }
     case 'take_item': doTake(run, room, String(args.choice || '')); break;
@@ -653,9 +653,9 @@ function applyAction(run, action, args = {}) {
       run.player.jade -= s.price;
       s.sold = true;
       fx(run, { t: 'buy', slot: s.slot });
-      if (s.kind === 'offering') { run.player.offerings++; log(run, `Compras una ofrenda por ${s.price} de jade.`); }
-      if (s.kind === 'heal') { heal(run, 2); log(run, `Te comes un tamal por ${s.price} de jade: curas 1 corazón.`); }
-      if (s.kind === 'item') { log(run, `Compras ${BY_ID[s.item].name} por ${s.price} de jade.`); giveItem(run, s.item); }
+      if (s.kind === 'offering') { run.player.offerings++; log(run, `You buy an offering for ${s.price} jade.`); }
+      if (s.kind === 'heal') { heal(run, 2); log(run, `You eat a tamal for ${s.price} jade: you heal 1 heart.`); }
+      if (s.kind === 'item') { log(run, `You buy ${BY_ID[s.item].name} for ${s.price} jade.`); giveItem(run, s.item); }
       break;
     }
     case 'accept_pact': {
@@ -666,11 +666,11 @@ function applyAction(run, action, args = {}) {
       if (al.kind === 'blood') {
         run.player.maxHp -= o.costMaxHp;
         run.player.hp = Math.min(run.player.hp, run.player.maxHp);
-        log(run, `🩸 Sellas el pacto con Mictlantecuhtli. Pierdes ${hearts(o.costMaxHp)} corazones máximos para siempre.`);
+        log(run, `🩸 You seal the pact with Mictlantecuhtli. You lose ${hearts(o.costMaxHp)} max hearts forever.`);
       } else {
         al.closed = true;
         const gone = al.offers.filter((x) => !x.taken);
-        log(run, `🕯️ Aceptas la ofrenda de Mictlantecuhtli.${gone.length ? ` ${gone.map((x) => `${BY_ID[x.item].emoji} ${BY_ID[x.item].name}`).join(', ')} se hunde en la oscuridad.` : ''}`);
+        log(run, `🕯️ You accept Mictlantecuhtli's offering.${gone.length ? ` ${gone.map((x) => `${BY_ID[x.item].emoji} ${BY_ID[x.item].name}`).join(', ')} sinks into the dark.` : ''}`);
       }
       giveItem(run, o.item);
       break;
@@ -681,9 +681,9 @@ function applyAction(run, action, args = {}) {
       run.floorStartTurn = run.turn; // lastEvents solo muestra lo que pasó desde aquí
       generateFloor(run, run.floor);
       const f = FLOORS[run.floor - 1];
-      log(run, `Caes por la trampilla. Piso ${run.floor}: ${f.name}, ${f.subtitle}.${run.floor === FLOORS_TOTAL ? ' Mictlantecuhtli espera en el fondo.' : ''}`);
-      if (has(run, 'cempasuchil') && heal(run, 4)) log(run, '🌼 El camino de cempasúchil te cura 2 corazones.');
-      if (has(run, 'piel_ocelote')) { run.player.shield += 4; log(run, '🐾 La piel de ocelote te envuelve: +2 corazones de escudo.'); }
+      log(run, `You drop through the trapdoor. Floor ${run.floor}: ${f.name}, ${f.subtitle}.${run.floor === FLOORS_TOTAL ? ' Mictlantecuhtli waits at the bottom.' : ''}`);
+      if (has(run, 'cempasuchil') && heal(run, 4)) log(run, '🌼 The cempasúchil path heals you 2 hearts.');
+      if (has(run, 'piel_ocelote')) { run.player.shield += 4; log(run, '🐾 The ocelot pelt wraps around you: +2 shield hearts.'); }
       break;
     }
   }
@@ -703,7 +703,7 @@ function doTake(run, room, choice) {
     const id = room.items[Number(choice) - 1];
     const left = room.items.filter((x) => x !== id);
     room.items = [];
-    if (left.length) log(run, `Tomas un tesoro. ${left.map((x) => `${BY_ID[x].emoji} ${BY_ID[x].name}`).join(', ')} se hace polvo.`);
+    if (left.length) log(run, `You take a treasure. ${left.map((x) => `${BY_ID[x].emoji} ${BY_ID[x].name}`).join(', ')} turns to dust.`);
     giveItem(run, id);
   }
 }
@@ -713,34 +713,34 @@ function claimRemains(run, room, choice) {
   fx(run, { t: 'claim', choice });
   if (choice === 'relic') {
     if (!run.items.includes(g.item)) {
-      log(run, `🪦 Te arrodillas ante los restos de ${g.callsign}, que murió en el turno ${g.turn}, y tomas lo que dejó. Su tonalli se desvanece.`);
+      log(run, `🪦 You kneel before the remains of ${g.callsign}, who died on turn ${g.turn}, and take what they left. Their tonalli fades.`);
       giveItem(run, g.item);
     } else {
       run.player.jade += 10;
-      log(run, `🪦 ${g.callsign} dejó ${BY_ID[g.item].name}, que ya llevas. En su lugar tomas sus 10 de jade. Su tonalli se desvanece.`);
+      log(run, `🪦 ${g.callsign} left ${BY_ID[g.item].name}, which you already carry. You take their 10 jade instead. Their tonalli fades.`);
     }
     return;
   }
   const t = tonalliOf(g);
   run.player.hp -= TONALLI_COST;
   t.apply(run);
-  log(run, `🔥 Absorbes el tonalli de ${g.callsign}, que ${t.lesson}. Quema (-${hearts(TONALLI_COST)} corazón), pero aprendes de su muerte: ${t.label}. Su ${BY_ID[g.item].name} se vuelve ceniza.`);
+  log(run, `🔥 You absorb the tonalli of ${g.callsign}, who ${t.lesson}. It burns (-${hearts(TONALLI_COST)} heart), but you learn from their death: ${t.label}. Their ${BY_ID[g.item].name} turns to ash.`);
 }
 
 // ─────────────────────────── descripciones ───────────────────────────
-const TYPE_LABEL = { start: 'el cuarto de inicio', combat: 'un cuarto de pelea', treasure: 'la sala del TESORO', shop: 'la TIENDA', grave: 'una TUMBA', altar: 'el ALTAR NEGRO', boss: 'el cuarto del JEFE' };
-function describeRoomShort(r) { return TYPE_LABEL[r.type] || 'un cuarto'; }
+const TYPE_LABEL = { start: 'the starting room', combat: 'a combat room', treasure: 'the TREASURE room', shop: 'the SHOP', grave: 'a TOMB', altar: 'the BLACK ALTAR', boss: 'the BOSS room' };
+function describeRoomShort(r) { return TYPE_LABEL[r.type] || 'a room'; }
 function describeOnEnter(run, room) {
-  if (room.type === 'treasure' && room.items.length) log(run, `Dos pedestales: ${room.items.map((x, i) => `${i + 1}) ${BY_ID[x].emoji} ${BY_ID[x].name}`).join(' o ')}. Solo puedes tomar uno. (take_item choice)`);
-  if (room.type === 'shop') log(run, 'Un mercader esqueleto sonríe. "Solo jade, amigo." (buy)');
+  if (room.type === 'treasure' && room.items.length) log(run, `Two pedestals: ${room.items.map((x, i) => `${i + 1}) ${BY_ID[x].emoji} ${BY_ID[x].name}`).join(' or ')}. You may take only one. (take_item choice)`);
+  if (room.type === 'shop') log(run, 'A skeleton merchant grins. "Jade only, friend." (buy)');
   if (room.grave && !room.grave.used) {
     const g = room.grave.fallen;
-    log(run, `🪦 Los restos de ${g.callsign}, un agente que murió en este piso. Su ${BY_ID[g.item].emoji} ${BY_ID[g.item].name} todavía brilla... y también su tonalli (${tonalliOf(g).label}). Solo puedes tomar uno. (claim_remains)`);
+    log(run, `🪦 The remains of ${g.callsign}, an agent who died on this floor. Their ${BY_ID[g.item].emoji} ${BY_ID[g.item].name} still glows... and so does their tonalli (${tonalliOf(g).label}). You may take only one. (claim_remains)`);
   }
   if (room.type === 'altar' && !room.altar.closed && room.altar.offers.some((o) => !o.taken)) {
     const al = room.altar;
-    const list = al.offers.filter((o) => !o.taken).map((o) => `${o.slot}) ${BY_ID[o.item].emoji} ${BY_ID[o.item].name}${o.costMaxHp ? ` por ${hearts(o.costMaxHp)} ❤ máx.` : ''}`).join(', ');
-    log(run, `🌑 Velas negras y humo de copal. ${al.kind === 'blood' ? 'Pactos de sangre' : 'Una ofrenda gratuita (solo una)'}: ${list}. (accept_pact slot)`);
+    const list = al.offers.filter((o) => !o.taken).map((o) => `${o.slot}) ${BY_ID[o.item].emoji} ${BY_ID[o.item].name}${o.costMaxHp ? ` for ${hearts(o.costMaxHp)} max ❤` : ''}`).join(', ');
+    log(run, `🌑 Black candles and copal smoke. ${al.kind === 'blood' ? 'Blood pacts' : 'A free offering (only one)'}: ${list}. (accept_pact slot)`);
   }
 }
 
@@ -775,7 +775,7 @@ function availableActions(run) {
     a.push({ action: 'attack', target: alive(run).map((e) => e.slot) });
     a.push({ action: 'defend' });
     if (run.player.offerings > 0 && run.player.hp < run.player.maxHp) a.push({ action: 'use_offering' });
-    if (room.type !== 'boss' && run.map.previous) a.push({ action: 'flee', note: has(run, 'sonaja') ? 'gratis' : 'cuesta 0.5 corazones' });
+    if (room.type !== 'boss' && run.map.previous) a.push({ action: 'flee', note: has(run, 'sonaja') ? 'free' : 'costs 0.5 hearts' });
     return a;
   }
   a.push({ action: 'move', direction: Object.keys(neighbors(run, room)) });
@@ -811,29 +811,29 @@ function floorEvents(run) {
 }
 
 // Una frase con la verdad sobre dónde está el agente. Solo lee el estado: no usa azar.
-const EXIT_LABEL = { start: 'la entrada', combat: 'pelea', treasure: 'TESORO', shop: 'TIENDA', grave: 'TUMBA', altar: 'ALTAR NEGRO', boss: 'JEFE' };
+const EXIT_LABEL = { start: 'the entrance', combat: 'combat', treasure: 'TREASURE', shop: 'SHOP', grave: 'TOMB', altar: 'BLACK ALTAR', boss: 'BOSS' };
 function situation(run, room, exits, f) {
-  if (run.status !== 'playing') return `La partida terminó (${run.status}) en el piso ${run.floor} de ${FLOORS_TOTAL}.`;
-  const where = room.type === 'start' ? `la ENTRADA del piso ${run.floor}` : TYPE_LABEL[room.type] || room.type;
-  const parts = [`Piso ${run.floor} de ${FLOORS_TOTAL} (${f.name}). Estás DENTRO de ${where} (${room.id}).`.replace('DENTRO de el ', 'DENTRO del ')];
-  if (run.floor > 1 && run.turn === run.floorStartTurn) parts.push(`Acabas de bajar: lo anterior fue en el piso ${run.floor - 1} y ya quedó atrás.`);
+  if (run.status !== 'playing') return `The run is over (${run.status}) on floor ${run.floor} of ${FLOORS_TOTAL}.`;
+  const where = room.type === 'start' ? `the ENTRANCE of floor ${run.floor}` : TYPE_LABEL[room.type] || room.type;
+  const parts = [`Floor ${run.floor} of ${FLOORS_TOTAL} (${f.name}). You are INSIDE ${where} (${room.id}).`];
+  if (run.floor > 1 && run.turn === run.floorStartTurn) parts.push(`You just came down: everything before happened on floor ${run.floor - 1} and is behind you.`);
   if (run.combat) {
-    parts.push(`Estás peleando contra ${alive(run).map((e) => `${e.name} (slot ${e.slot})`).join(', ')}. Las puertas están cerradas hasta que ganes${room.type === 'boss' ? '' : ' o uses flee'}.`);
+    parts.push(`You are fighting ${alive(run).map((e) => `${e.name} (slot ${e.slot})`).join(', ')}. The doors stay shut until you win${room.type === 'boss' ? '' : ' or flee'}.`);
   } else {
     const here = [];
-    if (room.type === 'treasure') here.push(room.items.length ? `pedestales del tesoro: ${room.items.map((x, i) => `${i + 1} = ${BY_ID[x].name}`).join(', ')} (take_item)` : 'el tesoro ya está vacío');
-    if (room.bossItem) here.push(`pedestal del jefe con ${BY_ID[room.bossItem].name} (take_item 1)`);
-    if (room.trapdoor) here.push(`la trampilla al piso ${run.floor + 1} (descend)`);
-    if (room.type === 'shop') here.push('la tienda (buy)');
-    if (room.grave && !room.grave.used) here.push(`la tumba de ${room.grave.fallen.callsign} (claim_remains)`);
-    if (room.altar && !room.altar.closed && room.altar.offers.some((o) => !o.taken)) here.push('los pactos del Altar Negro (accept_pact)');
-    parts.push(here.length ? `Aquí hay: ${here.join('; ')}.` : 'Aquí no hay nada que tomar.');
+    if (room.type === 'treasure') here.push(room.items.length ? `treasure pedestals: ${room.items.map((x, i) => `${i + 1} = ${BY_ID[x].name}`).join(', ')} (take_item)` : 'the treasure is already empty');
+    if (room.bossItem) here.push(`the boss pedestal with ${BY_ID[room.bossItem].name} (take_item 1)`);
+    if (room.trapdoor) here.push(`the trapdoor to floor ${run.floor + 1} (descend)`);
+    if (room.type === 'shop') here.push('the shop (buy)');
+    if (room.grave && !room.grave.used) here.push(`the tomb of ${room.grave.fallen.callsign} (claim_remains)`);
+    if (room.altar && !room.altar.closed && room.altar.offers.some((o) => !o.taken)) here.push('the Black Altar pacts (accept_pact)');
+    parts.push(here.length ? `Here: ${here.join('; ')}.` : 'Nothing to take here.');
   }
   const doors = Object.entries(exits).filter(([, x]) => x).map(([d, x]) => {
-    if (x.type === 'unexplored') return `${d} (${DIR_ES[d]}) → sin explorar`;
-    return `${d} (${DIR_ES[d]}) → ${EXIT_LABEL[x.type] || x.type}${x.visited ? (x.cleared ? ', ya visitado' : ', con enemigos') : ', sin visitar'}`;
+    if (x.type === 'unexplored') return `${d} → unexplored`;
+    return `${d} → ${EXIT_LABEL[x.type] || x.type}${x.visited ? (x.cleared ? ', visited' : ', enemies inside') : ', not visited'}`;
   });
-  parts.push(`Puertas a cuartos VECINOS (no estás en ellos): ${doors.join('; ')}.`);
+  parts.push(`Doors to NEIGHBOR rooms (you are not in them): ${doors.join('; ')}.`);
   return parts.join(' ');
 }
 
@@ -846,18 +846,18 @@ function toState(run, extra = {}) {
     exits[d] = n ? { room: n.id, type: n.known >= 2 ? n.type : 'unexplored', visited: n.visited, cleared: n.visited ? n.cleared : null } : null;
   }
   const contents = {};
-  const owned = (x) => (run.descent && run.items.includes(x) ? { alreadyOwned: 'ya lo tienes: recibes 10 de jade' } : {});
+  const owned = (x) => (run.descent && run.items.includes(x) ? { alreadyOwned: 'you already have it: you get 10 jade' } : {});
   if (room.type === 'treasure') contents.treasure = room.items.length ? room.items.map((x, i) => ({ choice: String(i + 1), item: publicItem(x), ...owned(x) })) : null;
   if (room.bossItem) contents.pedestal = publicItem(room.bossItem);
   if (room.altar && !room.altar.closed && room.altar.offers.some((o) => !o.taken)) {
     const al = room.altar;
     contents.altar = {
       kind: al.kind,
-      rule: al.kind === 'blood' ? 'pacto de sangre: cada objeto cuesta corazones máximos para siempre; puedes sellar varios' : 'ofrenda gratuita: no cuesta nada, pero solo puedes tomar UNO',
+      rule: al.kind === 'blood' ? 'blood pact: each item costs max hearts forever; you may seal several' : 'free offering: costs nothing, but you may take only ONE',
       pacts: al.offers.filter((o) => !o.taken).map((o) => ({ slot: o.slot, item: publicItem(o.item), costMaxHearts: o.costMaxHp / 2, canAfford: run.player.maxHp > o.costMaxHp })),
     };
   }
-  if (room.trapdoor) contents.trapdoor = `baja al piso ${run.floor + 1}`;
+  if (room.trapdoor) contents.trapdoor = `goes down to floor ${run.floor + 1}`;
   if (room.type === 'shop') contents.shop = room.shop.map((s) => ({ slot: s.slot, sold: s.sold, price: s.price, what: s.kind === 'item' ? publicItem(s.item) : s.label, canAfford: run.player.jade >= s.price, ...(s.kind === 'item' && !s.sold ? owned(s.item) : {}) }));
   if (room.grave && !room.grave.used) {
     const g = room.grave.fallen;
@@ -865,7 +865,7 @@ function toState(run, extra = {}) {
     contents.tomb = {
       fallenAgent: g.callsign, diedOnTurn: g.turn, howTheyDied: t.lesson, onchainRecord: g.tx || null,
       chooseOne: {
-        relic: { item: publicItem(g.item), alreadyOwned: run.items.includes(g.item) ? 'ya lo tienes: recibes 10 de jade' : undefined },
+        relic: { item: publicItem(g.item), alreadyOwned: run.items.includes(g.item) ? 'you already have it: you get 10 jade' : undefined },
         tonalli: { gain: t.label, costHearts: TONALLI_COST / 2 },
       },
     };
@@ -935,7 +935,7 @@ function replay(record) {
   const run = createRun({ id: record.id, callsign: record.callsign, seed: record.seed, graveyard: record.graveyard, descent: record.descent });
   for (const [a, args] of record.actions) {
     const r = applyAction(run, a, args || {});
-    if (r.error) return { ok: false, error: `el replay rechazó la acción ${a}: ${r.error}` };
+    if (r.error) return { ok: false, error: `the replay rejected action ${a}: ${r.error}` };
   }
   return { ok: true, status: run.status, score: run.status === 'playing' ? score(run) : run.result.score, turn: run.turn };
 }

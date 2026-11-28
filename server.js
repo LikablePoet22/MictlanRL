@@ -9,6 +9,7 @@ const { applyAction, toState, replay, ACTIONS } = require('./src/engine');
 const store = require('./src/store');
 const solana = require('./src/solana');
 const descent = require('./src/descent');
+const { advise } = require('./src/advisor');
 
 solana.init();
 descent.init({ store, solana });
@@ -31,7 +32,7 @@ app.use(express.json({ limit: '20kb' }));
 app.use((err, req, res, next) => {
   if (err.type === 'entity.parse.failed' || err.type === 'entity.too.large') {
     res.locals.err = err.message;
-    return res.status(400).json({ error: `el body no es JSON válido: ${err.message}. Manda {"action": "...", "turn": N}.` });
+    return res.status(400).json({ error: `the body is not valid JSON: ${err.message}. Send {"action": "...", "turn": N}.` });
   }
   next(err);
 });
@@ -54,7 +55,7 @@ function fairness(run, req) {
   const over = run.status !== 'playing' && descent.seedRevealed(run);
   return {
     fairness: {
-      howItWorks: 'El hash de la semilla aleatoria se escribe en Solana al empezar la partida, y la semilla se revela en la cadena al terminar. Cualquiera puede volver a jugarla y comprobar que no hubo trampa.',
+      howItWorks: 'The hash of the random seed is written to Solana when the run starts, and the seed is revealed on-chain when it ends. Anyone can replay the run and check nothing was rigged.',
       seedHash: run.seedHash,
       commitTx: solana.explorer(run.commitTx),
       revealTx: solana.explorer(run.revealTx),
@@ -72,7 +73,16 @@ function cleanCallsign(raw) {
 }
 for (const g of store.graveyard) g.callsign = cleanCallsign(g.callsign); // tumbas guardadas antes de este arreglo
 
-const send = (res, run, req, extra = {}) => (res.locals.err = extra.error, res).json(toState(run, { ...extra, ...(run.descent ? { descent: descent.publicFor(run), ...descent.lobbyOverride(run) } : {}), ...fairness(run, req) }));
+// Respuesta con el estado completo. Agrega `advice` (la jugada recomendada y por qué) justo después de `situation`.
+// `recentFx` (datos de animación) solo va si lo pide la vista 3D con ?fx=1: al agente no le sirve y le quita atención.
+function send(res, run, req, extra = {}) {
+  res.locals.err = extra.error;
+  const st = toState(run, { ...extra, ...(run.descent ? { descent: descent.publicFor(run), ...descent.lobbyOverride(run) } : {}), ...fairness(run, req) });
+  if (!req.query.fx) delete st.recentFx;
+  const out = {};
+  for (const [k, v] of Object.entries(st)) { out[k] = v; if (k === 'situation') out.advice = advise(st); }
+  res.json(out);
+}
 
 // ───────────── empezar partida (una sola llamada) ─────────────
 app.post('/api/runs', (req, res) => {
@@ -90,14 +100,14 @@ app.post('/api/runs', (req, res) => {
 // ───────────── leer estado (sin efectos secundarios) ─────────────
 app.get('/api/runs/:id', (req, res) => {
   const run = store.runs[req.params.id];
-  if (!run) return res.status(404).json({ error: `no existe la partida ${req.params.id}` });
+  if (!run) return res.status(404).json({ error: `run ${req.params.id} does not exist` });
   send(res, run, req);
 });
 
 // ───────────── hacer una acción ─────────────
 app.post('/api/runs/:id/action', (req, res) => {
   const run = store.runs[req.params.id];
-  if (!run) return res.status(404).json({ error: `no existe la partida ${req.params.id}` });
+  if (!run) return res.status(404).json({ error: `run ${req.params.id} does not exist` });
   const body = req.body || {};
   const action = String(body.action || '');
   // Descenso en lobby: todavía no se juega (no gasta turno ni azar).
@@ -105,7 +115,7 @@ app.post('/api/runs/:id/action', (req, res) => {
   if (waiting) return send(res, run, req, { error: waiting });
   // protección contra movimientos repetidos: si mandan "turn", tiene que ser el turno actual
   if (body.turn !== undefined && body.turn !== null && body.turn !== '' && Number(body.turn) !== run.turn) {
-    return send(res, run, req, { error: `turno viejo: mandaste el turno ${body.turn}, pero el turno actual es ${run.turn}. Tu movimiento anterior quizá ya ocurrió; lee el estado y decide otra vez.` });
+    return send(res, run, req, { error: `stale turn: you sent turn ${body.turn}, but the current turn is ${run.turn}. Your previous move may have already happened; read the state and decide again.` });
   }
   const args = {};
   for (const k of ['direction', 'target', 'slot', 'choice']) if (body[k] !== undefined && body[k] !== '') args[k] = String(body[k]);
@@ -133,9 +143,9 @@ function onRunEnd(run) {
 // ───────────── verificación del azar ─────────────
 app.get('/api/runs/:id/verify', (req, res) => {
   const run = store.runs[req.params.id];
-  if (!run) return res.status(404).json({ error: 'no existe esa partida' });
-  if (run.status === 'playing') return res.json({ error: 'la semilla solo se revela cuando termina la partida' });
-  if (!descent.seedRevealed(run)) return res.json({ error: `esta partida es del Descenso ${run.descent}: la semilla se revela cuando terminen todos sus agentes` });
+  if (!run) return res.status(404).json({ error: 'that run does not exist' });
+  if (run.status === 'playing') return res.json({ error: 'the seed is only revealed when the run is over' });
+  if (!descent.seedRevealed(run)) return res.json({ error: `this run belongs to Descent ${run.descent}: the seed is revealed when all its agents are done` });
   const crypto2 = require('crypto');
   const hashOk = crypto2.createHash('sha256').update(run.seed).digest('hex') === run.seedHash;
   const rp = replay(run);
@@ -155,7 +165,7 @@ app.get('/api/graveyard', (req, res) => res.json({ fallen: store.graveyard.slice
 // ───────────── Descensos (multi-agente) ─────────────
 app.get('/api/descents/:id', (req, res) => {
   const d = descent.find(req.params.id);
-  if (!d) return res.status(404).json({ error: `no existe el Descenso ${req.params.id}` });
+  if (!d) return res.status(404).json({ error: `Descent ${req.params.id} does not exist` });
   res.json(descent.summary(d, baseUrl(req)));
 });
 app.get('/api/descents', (req, res) => {
@@ -225,7 +235,7 @@ app.get('/game.md', (req, res) => {
 app.get('/health', (req, res) => res.json({ ok: true, runs: Object.keys(store.runs).length, onchain: solana.enabled(), actions: ACTIONS }));
 
 app.listen(PORT, async () => {
-  console.log(`Mictlán corriendo en http://localhost:${PORT}`);
+  console.log(`Mictlán running on http://localhost:${PORT}`);
   if (solana.enabled() && store.graveyard.length === 0) {
     try {
       const g = await solana.readGraveyardFromChain();
