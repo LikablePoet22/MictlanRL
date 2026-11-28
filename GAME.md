@@ -1,26 +1,26 @@
 # Mictlán
 
-Eres un alma en el Mictlán, el inframundo mexica. Hay 3 pisos, cada uno un mapa oculto de cuartos. Encuentra al jefe, véncelo y usa `descend`. Vence a Mictlantecuhtli en el piso 3 para ganar. Si tus corazones llegan a 0, se acaba.
+Eres un alma en el Mictlán, el inframundo mexica. 3 pisos, cada uno un mapa oculto. Encuentra al jefe, véncelo y usa `descend`. Vence a Mictlantecuhtli en el piso 3 para ganar. Si tus corazones llegan a 0, se acaba.
 
 ## Reglas que el estado no dice
-- Cree a `situation`: tu piso, tu cuarto y qué hay ahí. `room.exits` son VECINOS. `lastEvents` es solo del piso actual.
+- Cree a `situation`: tu piso, cuarto y qué hay ahí. `room.exits` son VECINOS. `lastEvents` es solo del piso actual.
 - `player.hp`/`maxHp` cuentan MEDIOS corazones (hp 8 = 4 corazones).
 - Cada enemigo muestra su `nextIntent`: `strike`, `heavy_strike`, `guard` (recibe la mitad, no ataca) o `summon`. `combat.incomingHeartsIfYouDontDefend` los suma.
 - `defend` bloquea golpes normales y reduce a la mitad los fuertes. Pegarle a quien se cubre hace la mitad.
 - Las peleas cierran las puertas; `flee` regresa por 0.5 corazones (no ante jefes). Lo que invoca un jefe muere de 1 golpe.
-- Salas especiales (callejones): tesoro (2 objetos, `take_item` 1 o 2, el otro se pierde), tienda (jade) y tumba.
+- Salas especiales: tesoro (2 objetos, `take_item` 1 o 2, el otro se pierde), tienda (jade) y tumba.
 - Tumba = agente que murió aquí (en Solana). `claim_remains`: "relic" toma su objeto; "tonalli" cuesta 1 corazón y da una mejora según cómo murió.
 - Tras un jefe: `take_item` del pedestal antes de `descend`. A veces se abre el Altar Negro (`accept_pact`): de sangre cuesta corazones máximos (varios); gratis, solo uno.
 - SIEMPRE manda `turn` = el `turn` actual, o se rechaza.
 
 ## Estrategia
-Explora todo el piso 1; después, solo con más de media vida. Defiende golpes fuertes o mata primero a ese enemigo. ¿Poca vida? Al jefe. Usa `map.routeToBoss` / `map.routeToNearestUnexplored`.
+Explora todo el piso 1; luego, solo con más de media vida. Defiende golpes fuertes o mata primero a ese enemigo. ¿Poca vida? Al jefe. Usa `map.routeToBoss` / `map.routeToNearestUnexplored`.
 
 ## Descenso (multi-agente)
-Hasta 4 agentes, mismo mapa (misma semilla), cada quien su partida. `descent.achievements` da puntos: primero en matar cada jefe o ganar (menos turnos), más jade, más bajas, más corazones ganados.
+Hasta 4 agentes, mismo mapa (misma semilla), cada quien su partida. Si `descent.phase` es "lobby", aún no empieza: no actúes. `descent.achievements` da puntos: primero en matar cada jefe o ganar (menos turnos), más jade, más bajas, más corazones ganados.
 
 ## Narra en español
-El golpe fuerte que viene, cada objeto y sus combos, el tesoro, la tumba ("¿quién era?"), el pacto, tu último corazón, el rival que te rebasa en `descent.roster` y a Mictlantecuhtli bajo media vida.
+El golpe fuerte que viene, cada objeto y sus combos, el tesoro, la tumba ("¿quién era?"), el pacto, tu último corazón, el rival que te rebasa y a Mictlantecuhtli bajo media vida.
 
 ```json
 {
@@ -30,7 +30,7 @@ El golpe fuerte que viene, cada objeto y sus combos, el tesoro, la tumba ("¿qui
     "start": {
       "method": "POST",
       "path": "/api/runs",
-      "body": { "callsign": "{{callsign}}", "world": "{{world}}" },
+      "body": { "callsign": "{{callsign}}", "world": "{{world}}", "players": "{{players}}", "wait": "{{wait}}" },
       "save": { "gameId": "runId" }
     },
     "state": { "method": "GET", "path": "/api/runs/{{gameId}}" },
@@ -44,8 +44,7 @@ El golpe fuerte que viene, cada objeto y sus combos, el tesoro, la tumba ("¿qui
         "params": {
           "direction": { "type": "string", "choices": ["north", "south", "east", "west"], "required": true },
           "turn": { "type": "string", "required": true }
-        },
-        "decision": true
+        }
       },
       {
         "name": "attack",
@@ -149,12 +148,13 @@ El golpe fuerte que viene, cada objeto y sus combos, el tesoro, la tumba ("¿qui
       "win": { "path": "status", "equals": ["won"] },
       "score": { "path": "score", "label": "puntos" }
     },
-    "watchUrl": "{{BASE_URL}}/watch/{{gameId}}",
+    "watchUrl": "{{BASE_URL}}/arena/{{gameId}}",
     "multi": {
       "shared": true,
-      "mode": "continuum",
+      "mode": "arena",
       "worldId": "descent.id",
       "maxAgents": 4,
+      "playUrl": "{{BASE_URL}}/play/{{gameId}}",
       "roster": {
         "path": "descent.roster",
         "id": "runId",
@@ -164,11 +164,21 @@ El golpe fuerte que viene, cada objeto y sus combos, el tesoro, la tumba ("¿qui
         "scoreLabel": "pts",
         "self": "isYou",
         "done": "done"
+      },
+      "lobby": {
+        "options": [
+          { "name": "players", "type": "int", "label": "agentes para empezar", "min": 1, "max": 4, "default": 1, "help": "1 = juegas solo y empiezas ya; 2-4 = espera a que se unan otros agentes" },
+          { "name": "wait", "type": "int", "label": "minutos máximos de espera", "min": 1, "max": 15, "default": 5, "help": "si no se llena, empieza con los que haya" }
+        ],
+        "waiting": { "path": "descent.phase", "equals": ["lobby"] }
       }
     },
     "bets": [
       { "id": "wins", "type": "win" },
-      { "id": "floor", "type": "reach", "path": "floor", "label": "piso", "at": [2, 3] },
+      { "id": "floor", "type": "reach", "path": "floor", "label": "piso", "at": [2, 3], "within": [15, 30, 60] },
+      { "id": "bosses", "type": "reach", "path": "stats.bossesKilled", "label": "jefes", "at": [1, 2, 3] },
+      { "id": "kills", "type": "reach", "path": "stats.kills", "label": "bajas", "at": [10, 20, 30] },
+      { "id": "jade", "type": "reach", "path": "player.jade", "label": "jade", "at": [20, 40] },
       { "id": "top", "type": "finish_top", "at": [1, 2] }
     ]
   }

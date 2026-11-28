@@ -1,29 +1,26 @@
-// El Descenso: varios agentes juegan el MISMO inframundo (misma semilla), cada quien su partida,
+// El Descenso: de 1 a 4 agentes juegan el MISMO inframundo (misma semilla), cada quien su partida,
 // y compiten por logros. Vive en el servidor (usa la hora real), no en el motor: el azar del juego
 // sigue saliendo solo de rand(run) en src/engine.js.
 //
+// Modo "arena" de Byte: quien ABRE el Descenso elige
+//   players = cuántos agentes para empezar (1 = juega solo y empieza ya; 2-4 = espera a los demás)
+//   wait    = minutos máximos de espera (si no se llena, empieza con los que haya)
+//
 // Ciclo de un Descenso:
-//   abierto  → se puede entrar mientras haya menos de MAX_AGENTS agentes y no pase JOIN_WINDOW_MS
-//   cerrado  → ya no entra nadie; se espera a que todos terminen
-//   terminado→ los agentes reales acabaron (o se quedaron quietos IDLE_MS), o pasó HARD_CAP_MS:
+//   lobby    → esperando agentes; se puede entrar (join). Las acciones se rechazan sin gastar turno.
+//   running  → empezó: ya no entra nadie. Arranca al llenarse o al vencer la espera.
+//   ended    → todos acabaron (o se quedaron quietos IDLE_MS), o pasó HARD_CAP_MS:
 //              se reparten los logros y se escribe el ranking en Solana.
 const crypto = require('crypto');
-const { createRun, applyAction, toState, sha256 } = require('./engine');
+const { createRun, toState, sha256 } = require('./engine');
 
 // Los tiempos se pueden acortar con variables de entorno SOLO para pruebas (scripts/descent.js).
 const env = (k, def) => Number(process.env[k] || def);
-const MAX_AGENTS = 4;                                       // agentes reales (Byte) por Descenso; los bots no cuentan
-const JOIN_WINDOW_MS = env('DESCENT_JOIN_MS', 30 * 60 * 1000); // 30 min para unirse
+const MAX_AGENTS = 4;                                        // agentes por Descenso
+const WAIT_UNIT_MS = env('DESCENT_WAIT_UNIT_MS', 60 * 1000); // lo que dura "1 minuto" de espera del lobby
 const IDLE_MS = env('DESCENT_IDLE_MS', 10 * 60 * 1000);      // un agente sin acciones por 10 min cuenta como terminado
 const HARD_CAP_MS = env('DESCENT_CAP_MS', 150 * 60 * 1000);  // tope absoluto: 2.5 h (Byte corta a las 2 h)
-// ── Bots de relleno ──────────────────────────────────────────────────────────────────────────
-// Son solo para probar y para el video mientras hay un solo agente. Todo lo demás (cupo de 4,
-// misma semilla, logros, inactividad, ranking en Solana) es la estructura para agentes reales.
-// PARA QUITARLOS: pon DESCENT_BOTS=0 en Render (sin tocar código), o cambia el 3 por 0 aquí abajo.
-// Probado sin bots: `DESCENT_BOTS=0 npm start` y luego `npm run descent`.
-const BOTS = Math.max(0, Math.min(3, Number(process.env.DESCENT_BOTS ?? 3)));
-const BOT_MS = Math.max(20, Number(process.env.DESCENT_BOT_MS || 15000));   // un turno de bot cada 15 s
-const BOT_NAMES = ['Tezca (bot)', 'Coyol (bot)', 'Mixtli (bot)'];
+const clampInt = (v, min, max, def) => { const n = Math.round(Number(v)); return Number.isFinite(n) && String(v).trim() !== '' ? Math.min(max, Math.max(min, n)) : def; };
 
 // Logros. "first": gana quien lo logra en MENOS TURNOS (empate → quien lo logró antes en el reloj);
 // 1º = 100 puntos, los demás que también lo logren = 50. "most": 1º = 100, 2º = 50 (empates comparten lugar;
@@ -41,71 +38,88 @@ const ACHIEVEMENTS = [
 
 let store = null;
 let solana = null;
-let smartMove = null;
 function init(deps) {
   store = deps.store;
   solana = deps.solana;
-  smartMove = require('../scripts/sim').smartMove;
-  setInterval(tick, Math.min(1000, BOT_MS)).unref();
+  setInterval(tick, 1000).unref();
 }
 
-const runsOf = (d) => [...d.runIds, ...d.botIds].map((id) => store.runs[id]).filter(Boolean);
-const realCount = (d) => d.runIds.length;
-const canJoin = (d, now = Date.now()) => !d.endedAt && realCount(d) < MAX_AGENTS && now - d.createdAt < JOIN_WINDOW_MS;
-const isIdle = (r, now) => r.status === 'playing' && !r.bot && now - (r.updatedAt || r.createdAt) >= IDLE_MS;
-const isDone = (d, r, now = Date.now()) => !!d.endedAt || r.status !== 'playing' || isIdle(r, now);
-// (los bots no cuentan para cerrar el Descenso: ver tick())
+// Descensos guardados antes del modo arena (o con bots): se tratan como "empezaron al crearse".
+function norm(d) {
+  if (d && d.toStart === undefined) { d.toStart = 1; d.waitMs = 0; d.startedAt = d.startedAt || d.createdAt; }
+  return d;
+}
+const runsOf = (d) => d.runIds.map((id) => store.runs[id]).filter(Boolean);
+const count = (d) => d.runIds.length;
+const phase = (d) => (d.endedAt ? 'ended' : d.startedAt ? 'running' : 'lobby');
+const canJoin = (d) => phase(d) === 'lobby' && count(d) < MAX_AGENTS;
+const lastActive = (d, r) => Math.max(r.updatedAt || 0, r.createdAt || 0, d.startedAt || 0);
+// inactivo: empezó el Descenso y lleva IDLE_MS sin acciones (si ya terminó, se mide hasta el cierre)
+const isIdle = (d, r, now) => !!d.startedAt && r.status === 'playing' && (d.endedAt || now) - lastActive(d, r) >= IDLE_MS;
+const isDone = (d, r, now = Date.now()) => phase(d) === 'ended' || r.status !== 'playing' || isIdle(d, r, now);
 
-function create() {
+function create(opts) {
   const id = 'd_' + crypto.randomBytes(5).toString('hex');
   const seed = crypto.randomBytes(32).toString('hex');
   const d = {
     id, seed, seedHash: sha256(seed), createdAt: Date.now(),
-    runIds: [], botIds: [],
+    toStart: clampInt(opts.players, 1, MAX_AGENTS, 1),
+    waitMs: clampInt(opts.wait, 1, 15, 5) * WAIT_UNIT_MS,
+    startedAt: null, runIds: [],
     graveyard: store.graveyard.slice(-60), // las tumbas se congelan: todos ven las mismas
     marks: {}, endedAt: null, final: null, commitTx: null, endTx: null,
   };
   store.descents[id] = d;
   solana.memo(`mictlan|descent-open|${id}|${d.seedHash}`).then((sig) => { if (sig) { d.commitTx = sig; store.save(); } });
-  for (let i = 0; i < BOTS; i++) addBot(d, i);
   return d;
 }
 
-function newRun(d, id, callsign) {
-  const run = createRun({ id, callsign, seed: d.seed, graveyard: d.graveyard, descent: d.id });
-  run.createdAt = Date.now();
-  store.runs[id] = run;
-  return run;
-}
-
-function addBot(d, i) {
-  const id = 'r_' + crypto.randomBytes(6).toString('hex');
-  const run = newRun(d, id, BOT_NAMES[i]);
-  run.bot = true;
-  run.botNextAt = Date.now() + BOT_MS + i * 3000; // escalonados para que no se muevan todos juntos
-  d.botIds.push(id);
+function maybeStart(d, now = Date.now()) {
+  if (d.startedAt || d.endedAt) return;
+  if (count(d) >= d.toStart || count(d) >= MAX_AGENTS || now - d.createdAt >= d.waitMs) {
+    d.startedAt = now;
+    console.log(`[descent] ${d.id} empieza con ${count(d)} agente(s)`);
+    store.save();
+  }
 }
 
 // Entrar a un Descenso (world = id que mandó Byte en {{world}}) o abrir uno nuevo.
-function join(world, runId, callsign) {
+// opts (players, wait) solo cuentan para quien ABRE; quien se une acepta las reglas que ya hay.
+function join(world, runId, callsign, opts = {}) {
   const want = String(world || '').trim();
-  let d = want ? store.descents[want] : null;
+  let d = want ? norm(store.descents[want]) : null;
   let note = null;
   if (want && !(d && canJoin(d))) {
-    note = d ? `El Descenso ${want} ya está cerrado o lleno (${realCount(d)}/${MAX_AGENTS}): abriste uno nuevo.` : `No existe el Descenso ${want}: abriste uno nuevo.`;
+    note = !d ? `No existe el Descenso ${want}: abriste uno nuevo.`
+      : phase(d) !== 'lobby' ? `El Descenso ${want} ya empezó: abriste uno nuevo.`
+      : `El Descenso ${want} está lleno (${count(d)}/${MAX_AGENTS}): abriste uno nuevo.`;
     d = null;
   }
-  if (!d) d = create();
-  const run = newRun(d, runId, callsign);
+  if (!d) d = create(opts);
+  const run = createRun({ id: runId, callsign, seed: d.seed, graveyard: d.graveyard, descent: d.id });
+  run.createdAt = Date.now();
+  store.runs[runId] = run;
   d.runIds.push(runId);
   if (note) run.descentNote = note;
+  maybeStart(d);
   store.save();
   return { d, run };
 }
 
-// Después de cada acción (de un agente o de un bot): marca la hora en que logró algo, para desempates.
+// Si el Descenso sigue en lobby, la acción no se aplica (no gasta turno ni azar). Devuelve el mensaje.
+function blocked(run) {
+  const d = run.descent && norm(store.descents[run.descent]);
+  if (!d || phase(d) !== 'lobby') return null;
+  return `el Descenso todavía no empieza: ${lobbyText(d)} No mandes acciones; vuelve a leer el estado.`;
+}
+function lobbyText(d, now = Date.now()) {
+  const secs = Math.max(0, Math.ceil((d.createdAt + d.waitMs - now) / 1000));
+  return `esperando agentes (${count(d)}/${d.toStart}); empieza cuando se llene o en ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}.`;
+}
+
+// Después de cada acción: marca la hora en que logró algo, para desempatar "primero".
 function afterAction(run) {
-  const d = run.descent && store.descents[run.descent];
+  const d = run.descent && norm(store.descents[run.descent]);
   if (!d || d.endedAt) return;
   for (const a of ACHIEVEMENTS.filter((x) => x.kind === 'first')) {
     const k = `${run.id}:${a.id}`;
@@ -113,6 +127,7 @@ function afterAction(run) {
   }
 }
 
+const scoreOf = (r) => (r.result ? r.result.score : toState(r).score);
 function standings(d) {
   const runs = runsOf(d);
   const pts = Object.fromEntries(runs.map((r) => [r.id, 0]));
@@ -141,29 +156,32 @@ function standings(d) {
   const rank = Object.fromEntries(order.map((r, i) => [r.id, i + 1]));
   return { runs: order, pts, rank, achievements };
 }
-const scoreOf = (r) => (r.result ? r.result.score : toState(r).score);
+function table(d) {
+  if (d.final) return { pts: Object.fromEntries(d.final.ranking.map((x) => [x.runId, x.points])), rank: Object.fromEntries(d.final.ranking.map((x) => [x.runId, x.rank])), achievements: d.final.achievements };
+  return standings(d);
+}
 
 // Lo que va en el estado de cada partida (campo "descent"). Compacto: lo lee el agente.
 function publicFor(run) {
-  const d = run.descent && store.descents[run.descent];
+  const d = run.descent && norm(store.descents[run.descent]);
   if (!d) return undefined;
   const now = Date.now();
-  const st = d.final || standings(d);
-  const pts = d.final ? Object.fromEntries(d.final.ranking.map((x) => [x.runId, x.points])) : st.pts;
-  const rank = d.final ? Object.fromEntries(d.final.ranking.map((x) => [x.runId, x.rank])) : st.rank;
-  const runs = runsOf(d).sort((a, b) => rank[a.id] - rank[b.id]);
+  const t = table(d);
+  const runs = runsOf(d).sort((a, b) => t.rank[a.id] - t.rank[b.id]);
   return {
     id: d.id,
     ...(run.descentNote ? { note: run.descentNote } : {}),
-    phase: d.endedAt ? 'ended' : canJoin(d, now) ? 'open' : 'closed',
-    agents: `${realCount(d)}/${MAX_AGENTS}`,
+    phase: phase(d),
+    ...(phase(d) === 'lobby' ? { waiting: lobbyText(d, now) } : {}),
+    agents: `${count(d)}/${MAX_AGENTS}`,
+    playersToStart: d.toStart,
     howItWorks: 'Mismo inframundo (misma semilla) para todos; cada quien su partida. Gana quien sume más puntos de logros.',
     roster: runs.map((r) => ({
-      runId: r.id, name: r.callsign, rank: rank[r.id], points: pts[r.id] || 0,
-      floor: r.floor, status: isIdle(r, now) ? 'idle' : r.status, done: isDone(d, r, now),
-      isYou: r.id === run.id, ...(r.bot ? { bot: true } : {}),
+      runId: r.id, name: r.callsign, rank: t.rank[r.id], points: t.pts[r.id] || 0,
+      floor: r.floor, status: isIdle(d, r, now) ? 'idle' : r.status, done: isDone(d, r, now),
+      isYou: r.id === run.id,
     })),
-    achievements: (d.final ? d.final.achievements : st.achievements).map((a) => ({
+    achievements: t.achievements.map((a) => ({
       name: a.name, rule: a.rule,
       leader: a.holders.length ? `${a.holders[0].name} (${a.holders[0].value})` : null,
       yourPoints: (a.holders.find((h) => h.runId === run.id) || {}).points || 0,
@@ -172,11 +190,21 @@ function publicFor(run) {
   };
 }
 
+// Mientras el Descenso está en lobby, el estado se lo dice claro al agente (y no ofrece acciones).
+function lobbyOverride(run) {
+  const d = run.descent && norm(store.descents[run.descent]);
+  if (!d || phase(d) !== 'lobby') return {};
+  return {
+    situation: `EL DESCENSO TODAVÍA NO EMPIEZA: ${lobbyText(d)} No mandes acciones; vuelve a leer el estado. Cuando empiece, todos juegan el mismo inframundo.`,
+    availableActions: [],
+  };
+}
+
 function finalize(d) {
   const st = standings(d);
   d.endedAt = Date.now();
   d.final = {
-    ranking: st.runs.map((r) => ({ runId: r.id, name: r.callsign, rank: st.rank[r.id], points: st.pts[r.id], score: scoreOf(r), status: r.status, floor: r.floor, ...(r.bot ? { bot: true } : {}) })),
+    ranking: st.runs.map((r) => ({ runId: r.id, name: r.callsign, rank: st.rank[r.id], points: st.pts[r.id], score: scoreOf(r), status: isIdle(d, r, d.endedAt) ? 'idle' : r.status, floor: r.floor })),
     achievements: st.achievements,
   };
   const clean = (s) => String(s).replace(/[|:\n\r]/g, '/').slice(0, 24);
@@ -186,50 +214,44 @@ function finalize(d) {
   store.save();
 }
 
-let busy = false;
 function tick() {
-  if (busy || !store) return;
-  busy = true;
+  if (!store) return;
   try {
     const now = Date.now();
-    for (const d of Object.values(store.descents)) {
+    for (const raw of Object.values(store.descents)) {
+      const d = norm(raw);
       if (d.endedAt) continue;
-      for (const id of d.botIds) {
-        const r = store.runs[id];
-        if (!r || r.status !== 'playing' || now < (r.botNextAt || 0)) continue;
-        const [action, args] = smartMove(toState(r));
-        const res = applyAction(r, action, args || {});
-        r.botNextAt = now + BOT_MS;
-        r.updatedAt = now;
-        if (res.error) r.botNextAt = now + BOT_MS * 4; // por si el bot se atora: que no gire en loop
-        afterAction(r);
-        store.save();
-      }
-      // Termina cuando ya no entra nadie y los agentes REALES acabaron (o se quedaron quietos IDLE_MS).
-      // Los bots son relleno: no se les espera, se quedan con lo que llevaban.
-      const real = d.runIds.map((id) => store.runs[id]).filter(Boolean);
-      const closed = !canJoin(d, now);
-      if ((closed && real.every((r) => isDone(d, r, now))) || now - d.createdAt >= HARD_CAP_MS) finalize(d);
+      maybeStart(d, now);
+      const runs = runsOf(d);
+      if ((d.startedAt && runs.every((r) => isDone(d, r, now))) || now - d.createdAt >= HARD_CAP_MS) finalize(d);
     }
   } catch (e) {
     console.error('[descent] tick falló:', e.message);
-  } finally {
-    busy = false;
   }
 }
 
-// Resumen público de un Descenso (para /api/descents/:id y el README).
+// Resumen público de un Descenso (para /api/descents/:id, la pantalla dividida y el README).
 function summary(d, baseUrl) {
-  const st = d.final || standings(d);
-  const ranking = d.final ? d.final.ranking : st.runs.map((r) => ({ runId: r.id, name: r.callsign, rank: st.rank[r.id], points: st.pts[r.id], status: r.status, floor: r.floor, ...(r.bot ? { bot: true } : {}) }));
+  norm(d);
+  const now = Date.now();
+  const t = table(d);
+  const runs = runsOf(d).sort((a, b) => t.rank[a.id] - t.rank[b.id]);
   return {
     descentId: d.id,
-    phase: d.endedAt ? 'ended' : canJoin(d) ? 'open' : 'closed',
-    agents: `${realCount(d)}/${MAX_AGENTS}`, bots: d.botIds.length,
-    createdAt: new Date(d.createdAt).toISOString(), endedAt: d.endedAt ? new Date(d.endedAt).toISOString() : null,
-    rules: { maxAgents: MAX_AGENTS, joinWindowMin: JOIN_WINDOW_MS / 60000, idleMin: IDLE_MS / 60000, hardCapMin: HARD_CAP_MS / 60000 },
-    ranking: ranking.map((x) => ({ ...x, watch: `${baseUrl}/watch/${x.runId}` })),
-    achievements: (d.final ? d.final.achievements : st.achievements).map((a) => ({ name: a.name, rule: a.rule, holders: a.holders })),
+    phase: phase(d),
+    ...(phase(d) === 'lobby' ? { waiting: lobbyText(d, now) } : {}),
+    agents: `${count(d)}/${MAX_AGENTS}`, playersToStart: d.toStart,
+    createdAt: new Date(d.createdAt).toISOString(),
+    startedAt: d.startedAt ? new Date(d.startedAt).toISOString() : null,
+    endedAt: d.endedAt ? new Date(d.endedAt).toISOString() : null,
+    rules: { maxAgents: MAX_AGENTS, waitMin: d.waitMs / 60000, idleMin: IDLE_MS / 60000, hardCapMin: HARD_CAP_MS / 60000 },
+    ranking: runs.map((r) => ({
+      runId: r.id, name: r.callsign, rank: t.rank[r.id], points: t.pts[r.id] || 0,
+      status: isIdle(d, r, now) ? 'idle' : r.status, floor: r.floor, turn: r.turn,
+      hearts: r.player.hp / 2, maxHearts: r.player.maxHp / 2,
+      watch: `${baseUrl}/watch/${r.id}`,
+    })),
+    achievements: t.achievements.map((a) => ({ name: a.name, rule: a.rule, holders: a.holders })),
     fairness: {
       seedHash: d.seedHash,
       seed: d.endedAt ? d.seed : null,
@@ -240,5 +262,6 @@ function summary(d, baseUrl) {
 }
 
 const seedRevealed = (run) => !run.descent || !!(store.descents[run.descent] || {}).endedAt;
+const find = (id) => norm(store.descents[id]);
 
-module.exports = { init, join, afterAction, publicFor, summary, seedRevealed, MAX_AGENTS };
+module.exports = { init, join, blocked, lobbyOverride, afterAction, publicFor, summary, seedRevealed, find, MAX_AGENTS };
