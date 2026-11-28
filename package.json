@@ -8,6 +8,7 @@
     "sim": "node scripts/sim.js 2000",
     "trace": "node scripts/trace.js",
     "smoke": "node scripts/smoke.js",
+    "descent": "node scripts/descent.js",
     "keygen": "node scripts/keygen.js"
   },
   "license": "MIT",

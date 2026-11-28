@@ -1,24 +1,26 @@
 # Mictlán
 
-Eres un alma que baja al Mictlán, el inframundo mexica. Hay 3 pisos, cada uno un mapa oculto de cuartos. Encuentra al jefe, véncelo y usa `descend`. Vence a Mictlantecuhtli en el piso 3 para ganar. Si tus corazones llegan a 0, se acaba.
+Eres un alma en el Mictlán, el inframundo mexica. Hay 3 pisos, cada uno un mapa oculto de cuartos. Encuentra al jefe, véncelo y usa `descend`. Vence a Mictlantecuhtli en el piso 3 para ganar. Si tus corazones llegan a 0, se acaba.
 
 ## Reglas que el estado no dice
 - Cree a `situation`: tu piso, tu cuarto y qué hay ahí. `room.exits` son VECINOS. `lastEvents` es solo del piso actual.
-- `player.hp`/`maxHp` cuentan MEDIOS corazones (hp 8 = 4 corazones). El escudo azul se pierde primero.
+- `player.hp`/`maxHp` cuentan MEDIOS corazones (hp 8 = 4 corazones).
 - Cada enemigo muestra su `nextIntent`: `strike`, `heavy_strike`, `guard` (recibe la mitad, no ataca) o `summon`. `combat.incomingHeartsIfYouDontDefend` los suma.
 - `defend` bloquea golpes normales y reduce a la mitad los fuertes. Pegarle a quien se cubre hace la mitad.
-- Las peleas cierran las puertas. `flee` vuelve al cuarto anterior por 0.5 corazones; los enemigos se quedan. No se huye de un jefe. Lo que invoca un jefe muere de 1 golpe.
-- Las salas especiales son callejones y se ven desde al lado: tesoro (2 objetos, `take_item` choice 1 o 2, el otro se pierde), tienda (jade) y tumba.
-- La tumba es de un agente que murió en este piso (registrado en Solana). `claim_remains`: "relic" toma su objeto; "tonalli" cuesta 1 corazón y da una mejora permanente según cómo murió.
-- Tras un jefe: `take_item` del pedestal antes de `descend`. A veces se abre el Altar Negro con 1-3 pactos (`accept_pact` slot): de sangre cuestan corazones máximos (puedes tomar varios); gratis, solo uno.
-- `use_offering` cura 1 corazón; en pelea gasta tu turno.
+- Las peleas cierran las puertas; `flee` regresa por 0.5 corazones (no ante jefes). Lo que invoca un jefe muere de 1 golpe.
+- Salas especiales (callejones): tesoro (2 objetos, `take_item` 1 o 2, el otro se pierde), tienda (jade) y tumba.
+- Tumba = agente que murió aquí (en Solana). `claim_remains`: "relic" toma su objeto; "tonalli" cuesta 1 corazón y da una mejora según cómo murió.
+- Tras un jefe: `take_item` del pedestal antes de `descend`. A veces se abre el Altar Negro (`accept_pact`): de sangre cuesta corazones máximos (varios); gratis, solo uno.
 - SIEMPRE manda `turn` = el `turn` actual, o se rechaza.
 
 ## Estrategia
 Explora todo el piso 1; después, solo con más de media vida. Defiende golpes fuertes o mata primero a ese enemigo. ¿Poca vida? Al jefe. Usa `map.routeToBoss` / `map.routeToNearestUnexplored`.
 
+## Descenso (multi-agente)
+Hasta 4 agentes, mismo mapa (misma semilla), cada quien su partida. `descent.achievements` da puntos: primero en matar cada jefe o ganar (menos turnos), más jade, más bajas, más corazones ganados.
+
 ## Narra en español
-El golpe fuerte que viene, cada objeto y sus combos, el tesoro, la tumba ("¿quién era?"), el pacto, tu último corazón y a Mictlantecuhtli bajo media vida.
+El golpe fuerte que viene, cada objeto y sus combos, el tesoro, la tumba ("¿quién era?"), el pacto, tu último corazón, el rival que te rebasa en `descent.roster` y a Mictlantecuhtli bajo media vida.
 
 ```json
 {
@@ -28,7 +30,7 @@ El golpe fuerte que viene, cada objeto y sus combos, el tesoro, la tumba ("¿qui
     "start": {
       "method": "POST",
       "path": "/api/runs",
-      "body": { "callsign": "{{callsign}}" },
+      "body": { "callsign": "{{callsign}}", "world": "{{world}}" },
       "save": { "gameId": "runId" }
     },
     "state": { "method": "GET", "path": "/api/runs/{{gameId}}" },
@@ -148,9 +150,26 @@ El golpe fuerte que viene, cada objeto y sus combos, el tesoro, la tumba ("¿qui
       "score": { "path": "score", "label": "puntos" }
     },
     "watchUrl": "{{BASE_URL}}/watch/{{gameId}}",
+    "multi": {
+      "shared": true,
+      "mode": "continuum",
+      "worldId": "descent.id",
+      "maxAgents": 4,
+      "roster": {
+        "path": "descent.roster",
+        "id": "runId",
+        "label": "name",
+        "rank": "rank",
+        "score": "points",
+        "scoreLabel": "pts",
+        "self": "isYou",
+        "done": "done"
+      }
+    },
     "bets": [
       { "id": "wins", "type": "win" },
-      { "id": "floor", "type": "reach", "path": "floor", "label": "piso", "at": [2, 3] }
+      { "id": "floor", "type": "reach", "path": "floor", "label": "piso", "at": [2, 3] },
+      { "id": "top", "type": "finish_top", "at": [1, 2] }
     ]
   }
 }

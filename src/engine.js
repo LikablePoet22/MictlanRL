@@ -18,8 +18,14 @@ const PACT_CHANCE = 0.5;
 
 // ─────────────────────────── azar verificable ───────────────────────────
 function sha256(s) { return crypto.createHash('sha256').update(s).digest('hex'); }
+// Corriente normal: HMAC(semilla, runId:contador) — los golpes, críticos y botín de ESTA partida.
+// En un Descenso, el mapa de cada piso sale de otra corriente: HMAC(semilla, descenso:piso:n),
+// igual para todos los agentes del Descenso sin importar lo que hicieron antes.
+// Sin Descenso, todo funciona exactamente como antes (las partidas viejas se verifican igual).
 function rand(run) {
-  const h = crypto.createHmac('sha256', run.seed).update(`${run.id}:${run.rng++}`).digest();
+  const s = run._stream;
+  const msg = s ? `${s.key}:${s.n++}` : `${run.id}:${run.rng++}`;
+  const h = crypto.createHmac('sha256', run.seed).update(msg).digest();
   return h.readUInt32BE(0) / 0x100000000;
 }
 function randInt(run, a, b) { return a + Math.floor(rand(run) * (b - a + 1)); }
@@ -82,15 +88,24 @@ bindHelpers({
 });
 
 // ─────────────────────────── objetos ───────────────────────────
+// En un Descenso, los tesoros y la tienda de cada piso salen de la lista del MUNDO (worldSeen),
+// igual para todos los agentes; lo que salga de la partida (jefe, altar) evita esa lista.
+// Sin Descenso, worldSeen no existe y esto funciona exactamente como antes.
 function drawItem(run, pool) {
-  let options = ITEMS.filter((i) => i.pools.includes(pool) && !run.seenItems.includes(i.id));
-  if (!options.length) options = ITEMS.filter((i) => !run.items.includes(i.id) && !run.seenItems.includes(i.id));
+  const world = !!run._stream;
+  const seen = world ? (run.worldSeen || []) : run.worldSeen ? [...run.seenItems, ...run.worldSeen] : run.seenItems;
+  let options = ITEMS.filter((i) => i.pools.includes(pool) && !seen.includes(i.id));
+  if (!options.length) options = ITEMS.filter((i) => (world || !run.items.includes(i.id)) && !seen.includes(i.id));
   if (!options.length) return null;
   const item = pick(run, options);
+  if (world) run.worldSeen = [...(run.worldSeen || []), item.id];
   run.seenItems.push(item.id);
   return item.id;
 }
 function giveItem(run, id) {
+  // Solo pasa en un Descenso (el tesoro del mundo trae algo que ya llevas): 10 de jade en su lugar.
+  // (Fuera de un Descenso se queda como siempre, para no cambiar el replay de partidas viejas.)
+  if (run.descent && run.items.includes(id)) { run.player.jade += 10; log(run, `Ya llevas ${BY_ID[id].emoji} ${BY_ID[id].name}: en su lugar tomas 10 de jade.`); return; }
   run.items.push(id);
   fx(run, { t: 'item', id });
   BY_ID[id].apply(run);
@@ -99,6 +114,14 @@ function giveItem(run, id) {
 
 // ─────────────────────────── mapa estilo Isaac ───────────────────────────
 function generateFloor(run, floorNumber) {
+  if (run.descent) {
+    run._stream = { key: `${run.descent}:piso${floorNumber}`, n: 0 };
+    try { buildFloor(run, floorNumber); } finally { delete run._stream; }
+  } else {
+    buildFloor(run, floorNumber);
+  }
+}
+function buildFloor(run, floorNumber) {
   const target = ROOMS_PER_FLOOR[floorNumber - 1];
   // El inframundo recuerda: si un agente murió en este piso, aparece su tumba.
   const fallen = (run.graveyard || []).filter((g) => g.floor === floorNumber && g.item && BY_ID[g.item]);
@@ -390,6 +413,7 @@ function winCombat(run) {
   fx(run, { t: room.type === 'boss' ? 'boss_down' : 'room_cleared' });
   if (room.type === 'boss') {
     run.stats.bossesKilled++;
+    run.bossKills = [...(run.bossKills || []), { floor: run.floor, turn: run.turn }]; // para los logros del Descenso
     const floor = FLOORS[run.floor - 1];
     if (floor.boss.final) { win(run); return; }
     room.bossItem = drawItem(run, 'boss');
@@ -466,9 +490,10 @@ function score(run) {
 }
 
 // ─────────────────────────── crear partida ───────────────────────────
-function createRun({ id, callsign, seed, graveyard }) {
+function createRun({ id, callsign, seed, graveyard, descent }) {
   const run = {
     id, callsign: (callsign || 'byte').slice(0, 40), seed, seedHash: sha256(seed), rng: 0,
+    ...(descent ? { descent } : {}),
     status: 'playing', turn: 0, floor: 1,
     player: { hp: START_HP, maxHp: START_HP, shield: 0, damage: 4, hits: 1, critChance: 0.05, offerings: 2, jade: 0 },
     items: [], seenItems: [], reviveUsed: false,
@@ -821,7 +846,8 @@ function toState(run, extra = {}) {
     exits[d] = n ? { room: n.id, type: n.known >= 2 ? n.type : 'unexplored', visited: n.visited, cleared: n.visited ? n.cleared : null } : null;
   }
   const contents = {};
-  if (room.type === 'treasure') contents.treasure = room.items.length ? room.items.map((x, i) => ({ choice: String(i + 1), item: publicItem(x) })) : null;
+  const owned = (x) => (run.descent && run.items.includes(x) ? { alreadyOwned: 'ya lo tienes: recibes 10 de jade' } : {});
+  if (room.type === 'treasure') contents.treasure = room.items.length ? room.items.map((x, i) => ({ choice: String(i + 1), item: publicItem(x), ...owned(x) })) : null;
   if (room.bossItem) contents.pedestal = publicItem(room.bossItem);
   if (room.altar && !room.altar.closed && room.altar.offers.some((o) => !o.taken)) {
     const al = room.altar;
@@ -832,7 +858,7 @@ function toState(run, extra = {}) {
     };
   }
   if (room.trapdoor) contents.trapdoor = `baja al piso ${run.floor + 1}`;
-  if (room.type === 'shop') contents.shop = room.shop.map((s) => ({ slot: s.slot, sold: s.sold, price: s.price, what: s.kind === 'item' ? publicItem(s.item) : s.label, canAfford: run.player.jade >= s.price }));
+  if (room.type === 'shop') contents.shop = room.shop.map((s) => ({ slot: s.slot, sold: s.sold, price: s.price, what: s.kind === 'item' ? publicItem(s.item) : s.label, canAfford: run.player.jade >= s.price, ...(s.kind === 'item' && !s.sold ? owned(s.item) : {}) }));
   if (room.grave && !room.grave.used) {
     const g = room.grave.fallen;
     const t = tonalliOf(g);
@@ -906,7 +932,7 @@ function toState(run, extra = {}) {
 
 // Re-juega una partida desde cero con la semilla revelada y compara el resultado.
 function replay(record) {
-  const run = createRun({ id: record.id, callsign: record.callsign, seed: record.seed, graveyard: record.graveyard });
+  const run = createRun({ id: record.id, callsign: record.callsign, seed: record.seed, graveyard: record.graveyard, descent: record.descent });
   for (const [a, args] of record.actions) {
     const r = applyAction(run, a, args || {});
     if (r.error) return { ok: false, error: `el replay rechazó la acción ${a}: ${r.error}` };

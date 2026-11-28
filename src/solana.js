@@ -4,6 +4,8 @@
 //   mictlan|end|<runId>|<status>|<score>|<seed>       -> al terminar (revela la semilla)
 //   mictlan|fallen|<runId>|<callsign>|<floor>|<item>|<turn>|<kind> -> cuando un agente muere
 //   (kind = cómo murió: heavy | boss | strike | flee; los memos viejos sin kind cuentan como strike)
+//   mictlan|descent-open|<descentId>|<seedHash>       -> al abrir un Descenso multi-agente
+//   mictlan|descent|<descentId>|<seed>|1:<nombre>:<pts>|2:… -> al terminar: semilla + ranking de logros
 // Así cualquiera puede comprobar en el explorer que la semilla no se cambió,
 // y el "cementerio" de agentes muertos vive en la cadena.
 // Si no configuras SOLANA_SECRET_KEY, el juego funciona igual pero sin escribir en Solana.
@@ -69,4 +71,4 @@ async function readGraveyardFromChain(limit = 500) {
   return out.reverse();
 }
 
-module.exports = { init, enabled, commit, reveal, fallen, explorer, walletUrl, readGraveyardFromChain, CLUSTER };
+module.exports = { init, enabled, memo, commit, reveal, fallen, explorer, walletUrl, readGraveyardFromChain, CLUSTER };

@@ -5,11 +5,13 @@ const express = require('express');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { createRun, applyAction, toState, replay, ACTIONS } = require('./src/engine');
+const { applyAction, toState, replay, ACTIONS } = require('./src/engine');
 const store = require('./src/store');
 const solana = require('./src/solana');
+const descent = require('./src/descent');
 
 solana.init();
+descent.init({ store, solana });
 const app = express();
 app.set('trust proxy', true);
 // Log de llamadas a la API para depurar a Byte. Los GET que vienen de la página de espectador
@@ -48,7 +50,8 @@ app.use('/api', (req, res, next) => {
 });
 
 function fairness(run, req) {
-  const over = run.status !== 'playing';
+  // En un Descenso todos comparten semilla: se revela cuando termina el Descenso, no cada partida.
+  const over = run.status !== 'playing' && descent.seedRevealed(run);
   return {
     fairness: {
       howItWorks: 'El hash de la semilla aleatoria se escribe en Solana al empezar la partida, y la semilla se revela en la cadena al terminar. Cualquiera puede volver a jugarla y comprobar que no hubo trampa.',
@@ -69,16 +72,14 @@ function cleanCallsign(raw) {
 }
 for (const g of store.graveyard) g.callsign = cleanCallsign(g.callsign); // tumbas guardadas antes de este arreglo
 
-const send = (res, run, req, extra = {}) => (res.locals.err = extra.error, res).json(toState(run, { ...extra, ...fairness(run, req) }));
+const send = (res, run, req, extra = {}) => (res.locals.err = extra.error, res).json(toState(run, { ...extra, ...(run.descent ? { descent: descent.publicFor(run) } : {}), ...fairness(run, req) }));
 
 // ───────────── empezar partida (una sola llamada) ─────────────
 app.post('/api/runs', (req, res) => {
   const id = 'r_' + crypto.randomBytes(6).toString('hex');
-  const seed = crypto.randomBytes(32).toString('hex');
   const callsign = cleanCallsign(req.body && (req.body.callsign || req.body.agentName));
-  const run = createRun({ id, callsign, seed, graveyard: store.graveyard });
-  run.createdAt = Date.now();
-  store.runs[id] = run;
+  // Cada partida entra a un Descenso: "world" vacío = abre uno nuevo; con id = se une a ese (si cabe).
+  const { run } = descent.join(req.body && req.body.world, id, callsign);
   store.save();
   solana.commit(id, run.seedHash).then((sig) => { if (sig) { run.commitTx = sig; store.save(); } });
   send(res, run, req);
@@ -107,6 +108,7 @@ app.post('/api/runs/:id/action', (req, res) => {
   const r = applyAction(run, action, args);
   if (r.error) return send(res, run, req, { error: r.error });
   run.updatedAt = Date.now();
+  descent.afterAction(run);
   if (wasPlaying && run.status !== 'playing') onRunEnd(run);
   store.save();
   send(res, run, req);
@@ -119,7 +121,8 @@ function onRunEnd(run) {
     if (store.graveyard.length > 500) store.graveyard.shift();
     solana.fallen(g).then((sig) => { if (sig) { g.tx = solana.explorer(sig); store.save(); } });
   }
-  solana.reveal(run.id, run.status, run.result.score, run.seed).then((sig) => { if (sig) { run.revealTx = sig; store.save(); } });
+  // En un Descenso la semilla se revela una sola vez, en el memo final del Descenso (src/descent.js).
+  if (!run.descent) solana.reveal(run.id, run.status, run.result.score, run.seed).then((sig) => { if (sig) { run.revealTx = sig; store.save(); } });
 }
 
 // ───────────── verificación del azar ─────────────
@@ -127,6 +130,7 @@ app.get('/api/runs/:id/verify', (req, res) => {
   const run = store.runs[req.params.id];
   if (!run) return res.status(404).json({ error: 'no existe esa partida' });
   if (run.status === 'playing') return res.json({ error: 'la semilla solo se revela cuando termina la partida' });
+  if (!descent.seedRevealed(run)) return res.json({ error: `esta partida es del Descenso ${run.descent}: la semilla se revela cuando terminen todos sus agentes` });
   const crypto2 = require('crypto');
   const hashOk = crypto2.createHash('sha256').update(run.seed).digest('hex') === run.seedHash;
   const rp = replay(run);
@@ -142,6 +146,18 @@ app.get('/api/runs/:id/verify', (req, res) => {
 });
 
 app.get('/api/graveyard', (req, res) => res.json({ fallen: store.graveyard.slice(-50).reverse(), wallet: solana.walletUrl() }));
+
+// ───────────── Descensos (multi-agente) ─────────────
+app.get('/api/descents/:id', (req, res) => {
+  const d = store.descents[req.params.id];
+  if (!d) return res.status(404).json({ error: `no existe el Descenso ${req.params.id}` });
+  res.json(descent.summary(d, baseUrl(req)));
+});
+app.get('/api/descents', (req, res) => {
+  const list = Object.values(store.descents).sort((a, b) => b.createdAt - a.createdAt).slice(0, 12)
+    .map((d) => descent.summary(d, baseUrl(req))).map(({ descentId, phase, agents, bots, createdAt, ranking }) => ({ descentId, phase, agents, bots, createdAt, leader: ranking[0] ? ranking[0].name : null }));
+  res.json({ descents: list });
+});
 
 app.get('/api/recent', (req, res) => {
   const list = Object.values(store.runs).sort((a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt)).slice(0, 12)
@@ -171,11 +187,12 @@ function apiInfo(req) {
     description: 'Turn-based roguelike for AI agents in the Mexica underworld. Read /game.md for the rules and the API contract.',
     onchain: solana.enabled(),
     endpoints: {
-      start: { method: 'POST', path: '/api/runs', body: { callsign: 'string' } },
+      start: { method: 'POST', path: '/api/runs', body: { callsign: 'string', world: 'descentId (optional: empty = open a new Descent)' } },
       state: { method: 'GET', path: '/api/runs/:runId' },
       action: { method: 'POST', path: '/api/runs/:runId/action', body: { action: 'string', turn: 'number' } },
       verify: { method: 'GET', path: '/api/runs/:runId/verify' },
       graveyard: { method: 'GET', path: '/api/graveyard' },
+      descent: { method: 'GET', path: '/api/descents/:descentId', note: 'multi-agent: same seed, achievements, onchain ranking' },
       watch: { method: 'GET', path: '/watch/:runId' },
       document: { method: 'GET', path: '/game.md', url: `${b}/game.md` },
       health: { method: 'GET', path: '/health' },
