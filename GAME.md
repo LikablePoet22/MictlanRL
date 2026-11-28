@@ -42,7 +42,8 @@ El golpe fuerte que viene, cada objeto y sus combos, el tesoro, la tumba ("¿qui
         "params": {
           "direction": { "type": "string", "choices": ["north", "south", "east", "west"], "required": true },
           "turn": { "type": "string", "required": true }
-        }
+        },
+        "decision": true
       },
       {
         "name": "attack",
@@ -53,7 +54,8 @@ El golpe fuerte que viene, cada objeto y sus combos, el tesoro, la tumba ("¿qui
         "params": {
           "target": { "type": "string", "choices": ["1", "2", "3"], "required": true },
           "turn": { "type": "string", "required": true }
-        }
+        },
+        "decision": true
       },
       {
         "name": "defend",
@@ -61,7 +63,8 @@ El golpe fuerte que viene, cada objeto y sus combos, el tesoro, la tumba ("¿qui
         "method": "POST",
         "path": "/api/runs/{{gameId}}/action",
         "body": { "action": "defend", "turn": "{{turn}}" },
-        "params": { "turn": { "type": "string", "required": true } }
+        "params": { "turn": { "type": "string", "required": true } },
+        "decision": true
       },
       {
         "name": "use_offering",
@@ -69,7 +72,8 @@ El golpe fuerte que viene, cada objeto y sus combos, el tesoro, la tumba ("¿qui
         "method": "POST",
         "path": "/api/runs/{{gameId}}/action",
         "body": { "action": "use_offering", "turn": "{{turn}}" },
-        "params": { "turn": { "type": "string", "required": true } }
+        "params": { "turn": { "type": "string", "required": true } },
+        "decision": true
       },
       {
         "name": "flee",
@@ -77,7 +81,8 @@ El golpe fuerte que viene, cada objeto y sus combos, el tesoro, la tumba ("¿qui
         "method": "POST",
         "path": "/api/runs/{{gameId}}/action",
         "body": { "action": "flee", "turn": "{{turn}}" },
-        "params": { "turn": { "type": "string", "required": true } }
+        "params": { "turn": { "type": "string", "required": true } },
+        "decision": true
       },
       {
         "name": "take_item",
@@ -112,7 +117,8 @@ El golpe fuerte que viene, cada objeto y sus combos, el tesoro, la tumba ("¿qui
         "params": {
           "slot": { "type": "string", "choices": ["1", "2", "3"], "required": true },
           "turn": { "type": "string", "required": true }
-        }
+        },
+        "decision": true
       },
       {
         "name": "accept_pact",
