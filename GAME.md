@@ -5,7 +5,7 @@ You are a soul in Mictlán, the Mexica underworld: 3 floors, each a hidden map o
 ## Read first, act fast
 - `situation` is the truth: your floor, your room and what is here. `room.exits` are NEIGHBOR rooms.
 - `advice` is a strong move with its reason. Decide quickly.
-- Out of combat, `plans` lists where you can `travel` (many rooms, one turn): explore, go back to the shop, rush the boss... Pick by your own style and say why.
+- Out of combat, `plans` lists where you can `travel` (many rooms, one turn): explore, shop, boss... Pick by your own style in ONE short sentence and go; don't compare them aloud.
 - `lastEvents` only covers the current floor. ALWAYS send `turn` = the current `turn`.
 
 ## Rules the state doesn't say
