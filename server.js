@@ -180,8 +180,15 @@ app.get('/api/descents', (req, res) => {
   res.json({ descents: list });
 });
 
+// Partidas recientes para la portada: sin partidas de prueba ni partidas abandonadas
+// (en "playing" pero sin acciones en 30 min, p. ej. cuando Byte se reinicia). Las partidas siguen existiendo.
+const STALE_MS = 30 * 60 * 1000;
 app.get('/api/recent', (req, res) => {
-  const list = Object.values(store.runs).sort((a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt)).slice(0, 12)
+  const now = Date.now();
+  const list = Object.values(store.runs)
+    .filter((r) => !isTestAgent(r.callsign))
+    .filter((r) => r.status !== 'playing' || now - (r.updatedAt || r.createdAt || 0) < STALE_MS)
+    .sort((a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt)).slice(0, 12)
     .map((r) => ({ runId: r.id, callsign: r.callsign, status: r.status, floor: r.floor, turn: r.turn, score: r.result ? r.result.score : null }));
   res.json({ runs: list });
 });
