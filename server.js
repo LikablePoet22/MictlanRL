@@ -132,8 +132,11 @@ app.post('/api/runs/:id/action', (req, res) => {
   send(res, run, req);
 });
 
+// Partidas de prueba (scripts y chequeos) no dejan tumbas: el cementerio es solo de agentes de verdad.
+const isTestAgent = (name) => /^(smoke|check|test)[-_ ]/i.test(String(name || ''));
+
 function onRunEnd(run) {
-  if (run.status === 'dead' && run.items.length) {
+  if (run.status === 'dead' && run.items.length && !isTestAgent(run.callsign)) {
     const g = { runId: run.id, callsign: run.callsign, floor: run.floor, item: run.items[run.items.length - 1], turn: run.turn, kind: run.result.deathKind, at: Date.now() };
     store.graveyard.push(g);
     if (store.graveyard.length > 500) store.graveyard.shift();
@@ -237,12 +240,14 @@ app.get('/game.md', (req, res) => {
 });
 app.get('/health', (req, res) => res.json({ ok: true, runs: Object.keys(store.runs).length, onchain: solana.enabled(), actions: ACTIONS }));
 
-app.listen(PORT, async () => {
+// Primero carga las partidas guardadas (Upstash, si está configurado) y luego acepta peticiones.
+store.ready.then(() => app.listen(PORT, async () => {
   console.log(`Mictlán running on http://localhost:${PORT}`);
   if (solana.enabled() && store.graveyard.length === 0) {
     try {
       const g = await solana.readGraveyardFromChain();
-      if (g.length) { g.forEach((x) => { x.callsign = cleanCallsign(x.callsign); }); store.graveyard.push(...g); store.save(); console.log(`[solana] cementerio recuperado de la cadena: ${g.length} agentes`); }
+      const real = g.filter((x) => !isTestAgent(x.callsign));
+      if (real.length) { real.forEach((x) => { x.callsign = cleanCallsign(x.callsign); }); store.graveyard.push(...real); store.save(); console.log(`[solana] cementerio recuperado de la cadena: ${real.length} agentes`); }
     } catch (e) { console.error('[solana] no se pudo leer el cementerio:', e.message); }
   }
-});
+}));

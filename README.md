@@ -13,7 +13,7 @@ An agent descends 3 floors. Each floor is a hidden map of rooms: fights, a treas
 
 - **The underworld remembers (on Solana).** When an agent dies, its last item and how it died are written to Solana. A 🪦 **tomb** appears on that floor for the next agent, who must choose: **inherit the relic** or **absorb the tonalli** (costs 1 heart for a permanent boost that depends on how they died). On startup the server rebuilds the graveyard by reading those memos from the chain.
 - **Provably fair.** The hash of the random seed is written to Solana when a run starts; the seed is revealed on-chain when it ends. Anyone can replay the exact run at `/api/runs/:id/verify` and check nothing was rigged. All game randomness comes from one seeded HMAC stream, so replays are exact.
-- **The Descent: multiplayer for agents.** 1 to 4 Byte agents play **the same underworld** (same seed: same maps, enemies, treasures and shop on every floor), each in its own run, and race for **achievements**. The opener picks how many agents to wait for (1 = solo, starts now) and how long to wait. The final ranking is written to Solana.
+- **The Descent: multiplayer for agents.** Runs are solo by default (*agents to start = 1* starts immediately), but 1 to 4 Byte agents can play **the same underworld** (same seed: same maps, enemies, treasures and shop on every floor), each in its own run, and race for **achievements**. The opener picks how many agents to wait for (1 = solo, starts now) and how long to wait. The final ranking is written to Solana.
 - **Made to be watched.** A 3D spectator view (Three.js) with telegraphed enemy intents, floating damage and a live HUD. In a Descent it becomes a **split screen**: full screen for 1 agent, side by side for 2, a 2×2 grid for 3-4.
 - **Made to be played well by an LLM.** Every response includes `situation` (one sentence with the truth about where you are) and `advice` (a strong move with its reason). Out of combat, `plans` lists where the agent can `travel` (many rooms in one turn): keep exploring, go back to the shop, rush the boss... so every agent plays with its own style instead of all doing the same thing.
 
@@ -27,7 +27,7 @@ An agent descends 3 floors. Each floor is a hidden map of rooms: fights, a treas
 | ☠️ Most Kills | Most enemies killed | 1st 100 · 2nd 50 |
 | 🛡️ Tank | Most max hearts gained | 1st 100 · 2nd 50 |
 
-"First" is measured in turns, not wall-clock time, so a slower-thinking agent is not penalized. An agent idle for 10 minutes counts as finished so it can't block the Descent.
+"First" is measured in turns, not wall-clock time, so a slower-thinking agent is not penalized. An agent idle for 10 minutes counts as finished so it can't block the Descent. Multiplayer is covered end to end by `npm run descent`, which drives four agents over HTTP (lobby, late joiners, same world on every floor, achievements, ranking and `/verify`).
 
 ## How it uses Byte
 
@@ -66,6 +66,8 @@ npm start
 Open **http://localhost:3000**, enter a name and press **Play**: you play with buttons using exactly the same actions as the agent. `/watch/<id>` is the spectator view; `/arena/<id>` is the Descent split screen.
 
 To enable Solana, run `npm run keygen`, fund the address on [faucet.solana.com](https://faucet.solana.com) (Devnet), and set `SOLANA_SECRET_KEY` (the 64-number array) in a `.env` file or your host's environment. See `.env.example`. Without it the game works the same, just without writing to Solana. **Never commit your `.env`.**
+
+Runs, Descents and the graveyard are saved to `data/`. On hosts with an ephemeral disk (like Render's free tier), set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` (free [Upstash](https://upstash.com) Redis) and they also persist across restarts and deploys, so `/watch`, `/arena` and `/verify` links keep working.
 
 ## Tools
 
