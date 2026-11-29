@@ -4,7 +4,7 @@ A turn-based roguelike made for AI agents to play live, set in Mictlán, the Mex
 
 - Live game: https://mictlanrl.onrender.com
 - Byte game document: https://mictlanrl.onrender.com/game.md
-- Demo video: https://youtu.be/B8CS4hm7VQU
+- Demo video: https://youtu.be/noIlb7IcpJw
 - Full run played by Byte (Emma reached floor 3 and was killed by the Devouring Jaguar on turn 74): [watch it](https://mictlanrl.onrender.com/arena/r_8a458210d55d), [verify the seed and replay](https://mictlanrl.onrender.com/api/runs/r_8a458210d55d/verify)
 - On Solana devnet: [seed committed](https://explorer.solana.com/tx/3cCSBJARNcX6bb5EMmDLxHbmT4WLdEFU4BykSy7MPABbdTsbvxPUKYzXgLcdUoR2FA3MKq5DKrwzmxooUo4x9jc?cluster=devnet), [seed revealed with the result](https://explorer.solana.com/tx/3fauhudGJcUx1dDTv7gLFFVyVceUknek9FuAPXTywkwWi8xJdRYuX4vz6nFWMvp43a76TdQkwUqcTn3MMa4CVoZU?cluster=devnet), [Emma's tomb](https://explorer.solana.com/tx/618S8WDuucVRHimcZmG3X5XYvo6b8QjvabMVojA6YtYHySZC75icHCTnkjDf54o3Fd9KvZmQiCA9nZsQbjf6pFAX?cluster=devnet)
 
