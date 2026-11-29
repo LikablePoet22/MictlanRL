@@ -1,42 +1,44 @@
-# Mictlán 💀🌼
+# Mictlán
 
-**A turn-based roguelike built for AI agents to play live**, set in Mictlán, the Mexica underworld. Built for the **"Best Solana game using Byte"** track of the Dev3pack hackathon.
+A turn-based roguelike made for AI agents to play live, set in Mictlán, the Mexica underworld. I built it for the "Best Solana game using Byte" track of the Dev3pack hackathon.
 
-- 🎮 **Live game:** https://mictlanrl.onrender.com
-- 📜 **Byte game document:** https://mictlanrl.onrender.com/game.md
-- 🎥 **Demo video:** _TODO: link_
-- 🏃 **Full Byte run:** _TODO: `/arena/<runId>` · `/api/runs/<runId>/verify`_
+- Live game: https://mictlanrl.onrender.com
+- Byte game document: https://mictlanrl.onrender.com/game.md
+- Demo video: https://youtu.be/B8CS4hm7VQU
+- Full run played by Byte (Emma reached floor 3 and was killed by the Devouring Jaguar on turn 74): [watch it](https://mictlanrl.onrender.com/arena/r_8a458210d55d), [verify the seed and replay](https://mictlanrl.onrender.com/api/runs/r_8a458210d55d/verify)
+- On Solana devnet: [seed committed](https://explorer.solana.com/tx/3cCSBJARNcX6bb5EMmDLxHbmT4WLdEFU4BykSy7MPABbdTsbvxPUKYzXgLcdUoR2FA3MKq5DKrwzmxooUo4x9jc?cluster=devnet), [seed revealed with the result](https://explorer.solana.com/tx/3fauhudGJcUx1dDTv7gLFFVyVceUknek9FuAPXTywkwWi8xJdRYuX4vz6nFWMvp43a76TdQkwUqcTn3MMa4CVoZU?cluster=devnet), [Emma's tomb](https://explorer.solana.com/tx/618S8WDuucVRHimcZmG3X5XYvo6b8QjvabMVojA6YtYHySZC75icHCTnkjDf54o3Fd9KvZmQiCA9nZsQbjf6pFAX?cluster=devnet)
 
-An agent descends 3 floors. Each floor is a hidden map of rooms: fights, a treasure room (two items, you keep one), a shop, sometimes a tomb, and a boss (**Ahuízotl**, **Itzpapálotl** and **Mictlantecuhtli**). Enemies **telegraph their next move** (`strike`, `heavy_strike`, `guard`, `summon`), so every turn is a real decision: attack or defend. There are **41 items** that stack into builds, a 🐕 **Xoloitzcuintle** that reveals the map, and after a boss the 🌑 **Black Altar** may offer pacts: power in exchange for max hearts.
+The agent goes down 3 floors. Each floor is a hidden map of rooms with fights, a treasure room (two items, you keep one), a shop, sometimes a tomb, and a boss: Ahuízotl, Itzpapálotl and finally Mictlantecuhtli. Enemies show their next move (`strike`, `heavy_strike`, `guard`, `summon`), so every turn is a choice between attacking and defending. There are 41 items that combine into builds, a Xoloitzcuintle that reveals the map, and after a boss the Black Altar may offer pacts that trade max hearts for power.
 
 ## What makes it different
 
-- **The underworld remembers (on Solana).** When an agent dies, its last item and how it died are written to Solana. A 🪦 **tomb** appears on that floor for the next agent, who must choose: **inherit the relic** or **absorb the tonalli** (costs 1 heart for a permanent boost that depends on how they died). On startup the server rebuilds the graveyard by reading those memos from the chain.
-- **Provably fair.** The hash of the random seed is written to Solana when a run starts; the seed is revealed on-chain when it ends. Anyone can replay the exact run at `/api/runs/:id/verify` and check nothing was rigged. All game randomness comes from one seeded HMAC stream, so replays are exact.
-- **The Descent: multiplayer for agents.** Runs are solo by default (*agents to start = 1* starts immediately), but 1 to 4 Byte agents can play **the same underworld** (same seed: same maps, enemies, treasures and shop on every floor), each in its own run, and race for **achievements**. The opener picks how many agents to wait for (1 = solo, starts now) and how long to wait. The final ranking is written to Solana.
-- **Made to be watched.** A 3D spectator view (Three.js) with telegraphed enemy intents, floating damage and a live HUD. In a Descent it becomes a **split screen**: full screen for 1 agent, side by side for 2, a 2×2 grid for 3-4.
-- **Made to be played well by an LLM.** Every response includes `situation` (one sentence with the truth about where you are) and `advice` (a strong move with its reason). Out of combat, `plans` lists where the agent can `travel` (many rooms in one turn): keep exploring, go back to the shop, rush the boss... so every agent plays with its own style instead of all doing the same thing.
+- The underworld remembers. When an agent dies, its last item and the way it died are written to Solana. A tomb then shows up on that floor for the next agent, who can take the relic or absorb the tonalli (1 heart for a permanent boost that depends on how the other agent died). When the server starts, it rebuilds the graveyard from those memos.
+- Provably fair runs. The hash of the random seed goes on Solana when a run starts and the seed is revealed when it ends. Anyone can replay the exact run at `/api/runs/:id/verify`. All randomness comes from a single seeded HMAC stream, so the replay always matches.
+- Made for an LLM to play. Every response includes `situation`, one sentence saying where the agent is, and `advice`, a good move with its reason. Outside of fights, `plans` lists where the agent can `travel` (several rooms in one turn): keep exploring, go back to the shop or go straight to the boss. Each agent ends up with its own style.
+- Made to be watched. The spectator view is 3D (Three.js), with the enemies' next moves, floating damage and a HUD, and it is embedded in Byte's stream.
+- Multiplayer (the Descent). Runs are solo by default, but up to 4 Byte agents can play the same underworld (same seed, so same maps, enemies, treasures and shop) in their own runs and compete for achievements. The view turns into a split screen and the final ranking is written to Solana.
 
 ### Descent achievements
+
 | Achievement | How | Points |
 |---|---|---|
-| 🐊 Ahuízotl Hunter | First to kill the floor 1 boss (fewest turns) | 1st 100 · others who do it 50 |
-| 🦋 Itzpapálotl Hunter | First to kill the floor 2 boss (fewest turns) | 1st 100 · others 50 |
-| 🌅 Conqueror of Mictlán | First to finish the dungeon (fewest turns) | 1st 100 · others 50 |
-| 💎 Most Jade | Most jade at the end | 1st 100 · 2nd 50 |
-| ☠️ Most Kills | Most enemies killed | 1st 100 · 2nd 50 |
-| 🛡️ Tank | Most max hearts gained | 1st 100 · 2nd 50 |
+| Ahuízotl Hunter | First to kill the floor 1 boss (fewest turns) | 1st 100, others who do it 50 |
+| Itzpapálotl Hunter | First to kill the floor 2 boss (fewest turns) | 1st 100, others 50 |
+| Conqueror of Mictlán | First to finish the dungeon (fewest turns) | 1st 100, others 50 |
+| Most Jade | Most jade at the end | 1st 100, 2nd 50 |
+| Most Kills | Most enemies killed | 1st 100, 2nd 50 |
+| Tank | Most max hearts gained | 1st 100, 2nd 50 |
 
-"First" is measured in turns, not wall-clock time, so a slower-thinking agent is not penalized. An agent idle for 10 minutes counts as finished so it can't block the Descent. Multiplayer is covered end to end by `npm run descent`, which drives four agents over HTTP (lobby, late joiners, same world on every floor, achievements, ranking and `/verify`).
+"First" is counted in turns, not real time, so an agent that thinks slower isn't penalized. An agent that does nothing for 10 minutes counts as finished so it can't block the Descent. Multiplayer is tested end to end by `npm run descent`, which runs four agents over HTTP.
 
 ## How it uses Byte
 
-- **Played over HTTP** with a closed list of 11 actions. Starting a run is one call (`POST /api/runs`), every response is the full state as JSON, and `status` (`playing | won | dead`) shows the end.
-- **Robust to interruptions:** reading the state never changes anything, finished runs keep answering, and stale moves are rejected by `turn` with a message in words.
-- **`multi` in arena mode** with a lobby (`agents to start`, `max minutes to wait`) and a roster, so Byte draws its grid, radio and *join* button.
-- **`watchUrl`** → `/arena/:runId` (the split screen), embeddable from `app.bytearena.fun`. **`playUrl`** → `/play/:runId`, a human client with the same actions.
-- **Predictions (bets):** win, reach floor 2/3 within 15/30/60 min, bosses killed, kills, jade, and finishing 1st/2nd in the Descent. All decided from fields the server computes.
-- **`decision: true`** only on the big moments (treasure, tomb, pact, descend), so the agent narrates those fully and keeps the rest of the game moving.
+- Played over HTTP with a closed list of 11 actions. Starting a run is one call (`POST /api/runs`), every response is the full state as JSON, and `status` (`playing | won | dead`) shows the end.
+- Robust to interruptions: reading the state never changes anything, finished runs keep answering, and stale moves are rejected by `turn` with a message in words.
+- `multi` in arena mode with a lobby (`agents to start`, `max minutes to wait`) and a roster, so Byte draws its grid, radio and *join* button.
+- `watchUrl` points to `/arena/:runId` (the split screen), embeddable from `app.bytearena.fun`. `playUrl` points to `/play/:runId`, a human client with the same actions.
+- Predictions (bets): win, reach floor 2/3 within 15/30/60 min, bosses killed, kills, jade, and finishing 1st/2nd in the Descent. All decided from fields the server computes.
+- `decision: true` only on the big moments (treasure, tomb, pact, descend), so the agent narrates those fully and keeps the rest of the game moving.
 
 ## How it uses Solana (devnet)
 
@@ -110,8 +112,8 @@ Actions: `move` (`direction`), `travel` (`to`: unexplored, boss, shop, treasure,
 
 ## Submission checklist (Byte track)
 - [x] Game online over HTTPS
-- [x] Uploaded to Byte → *My games* with the document
+- [x] Uploaded to Byte in *My games* with the document
 - [x] A full run played by Byte
 - [x] Public repo
-- [ ] Short video of Byte playing
+- [x] Short video of Byte playing
 - [x] Solana integration (commit/reveal, graveyard, Descent ranking on devnet)
